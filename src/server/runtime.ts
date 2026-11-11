@@ -14,7 +14,6 @@ export interface RuntimeOptions {
   migrationsFolder?: string;
   webRoot?: string;
   frontendUrl?: () => string | null;
-  devMode?: boolean;
   env?: NodeJS.ProcessEnv;
 }
 
@@ -37,7 +36,6 @@ export async function startRuntime(options: RuntimeOptions) {
   const application = createApp({
     services: createServices({ db, model, settings, illustrator, env }),
     clock,
-    devMode: options.devMode ?? false,
     frontendUrl: options.frontendUrl,
     webRoot: options.webRoot,
   });

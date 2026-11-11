@@ -84,10 +84,11 @@ pnpm smoke:desktop -- "dist/installers/mac-arm64/微课堂.app/Contents/MacOS/�
 - `MODEL_SUPPORTS_STRUCTURED_OUTPUTS`：默认启用；值为 `false` 时使用兼容 JSON 模式，结果仍经结构校验。
 - `IMAGE_MODEL_NAME`：留空禁用图像模型。`IMAGE_BASE_URL` / `IMAGE_API_KEY` 留空时沿用文本配置；文本为非兼容格式时，需要单独填写图像接口地址。
 - `PORT`：接口首选端口，默认 6201。`DB_PATH`：数据库路径，默认 `data/weiketang.sqlite`，相对路径从项目根目录解析。
-- `DEV_MODE`：默认关闭。仅在明确测试时间变化时设为 `true`，允许 `X-Dev-Now` 请求头模拟时间；普通使用不要开启。
 - `SESSION_BUDGET_SECONDS`、`MAX_NEW_PER_SESSION`：未保存学习设置前的默认节奏。`GENERATION_CONCURRENCY` 控制补池模型请求并发量。
 
 AI 设置保存后使用数据库中的整份配置，继续修改 `.env` 不会覆盖它；学习设置也以数据库已保存值为准。调试“配置怎么没有生效”时，先检查设置页。不要通过删除数据库来切换配置。
+
+源码版和桌面版均使用系统真实时间安排学习与复习，日期按浏览器所在时区划分。
 
 ## 修改数据结构与保留个人数据
 

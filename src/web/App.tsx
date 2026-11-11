@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { type Session, type Topic, api, devNow } from './api';
+import { type Session, type Topic, api } from './api';
 import { Icon, type IconName, Mark } from './components/Icon';
 import { useResource } from './hooks';
 import { useReminders } from './reminders';
@@ -46,16 +46,12 @@ const TITLES: Record<Route['name'], string> = {
 
 export function App() {
   const route = useRoute();
-  const [devMode, setDevMode] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   // 开始的一节放在内存里；刷新学习页时由服务端恢复未完成的一节
   const [session, setSession] = useState<{ session: Session; notice?: string } | null>(null);
   const topics = useResource(() => api.listTopics().then((r) => r.topics), [route.name]);
   useReminders();
 
-  useEffect(() => {
-    api.health().then((h) => setDevMode(h.devMode), () => setDevMode(false));
-  }, []);
   useEffect(() => setMenuOpen(false), [route]);
 
   // 回看页独立展示完整内容，没有侧栏
@@ -88,7 +84,6 @@ export function App() {
           <TopicNav topics={topics.data ?? []} route={route} />
         </div>
         <div className="sidebar-bottom">
-          {devMode && <DevClock />}
           <div className="sidebar-preferences" role="group" aria-label="设置与个性化">
             {PREFERENCES_NAV.map((item) => (
               <a key={item.label} className="nav-item" href={routeHash(item.route)} aria-current={isCurrent(route, item.route) ? 'page' : undefined}>
@@ -157,39 +152,5 @@ function TopicNav({ topics, route }: { topics: Topic[]; route: Route }) {
         </a>
       ))}
     </>
-  );
-}
-
-/** 开发模式：模拟当前时间，用于验收"第二天"的复习安排 */
-function DevClock() {
-  const [value, setValue] = useState(devNow.get());
-  return (
-    <div className="field" style={{ padding: '0 8px' }}>
-      <label className="small muted" htmlFor="dev-now">
-        模拟时间（开发模式）
-      </label>
-      <input
-        id="dev-now"
-        className="input"
-        type="datetime-local"
-        value={value}
-        onChange={(e) => {
-          setValue(e.target.value);
-          devNow.set(e.target.value);
-        }}
-      />
-      {value && (
-        <button
-          type="button"
-          className="btn small"
-          onClick={() => {
-            setValue('');
-            devNow.set('');
-          }}
-        >
-          恢复真实时间
-        </button>
-      )}
-    </div>
   );
 }

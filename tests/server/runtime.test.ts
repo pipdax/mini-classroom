@@ -81,7 +81,25 @@ describe('安装版的独立本机服务', () => {
     expect(page.headers.get('content-type')).toContain('text/html');
     expect(await page.text()).toContain('学习页面');
     expect(await (await fetch(`${runtime.url}/assets/main.js`)).text()).toContain('微课堂');
-    expect(await (await fetch(`${runtime.url}/api/health`)).json()).toEqual({ ok: true, devMode: false });
+    expect(await (await fetch(`${runtime.url}/api/health`)).json()).toEqual({ ok: true });
+  });
+
+  it('遗留开发配置和模拟时间请求头不改变真实记录时间', async () => {
+    const { runtime } = await setup({ DEV_MODE: 'true' });
+    const before = Date.now();
+    const response = await fetch(`${runtime.url}/api/topic-drafts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Dev-Now': '2040-01-01T00:00:00Z' },
+      body: JSON.stringify({ idea: '学习如何阅读代码' }),
+    });
+    const after = Date.now();
+    expect(response.status).toBe(201);
+    const draft = await response.json() as { createdAt: string; updatedAt: string };
+    const createdAt = new Date(draft.createdAt).getTime();
+    expect(createdAt).toBeGreaterThanOrEqual(before);
+    expect(createdAt).toBeLessThanOrEqual(after);
+    expect(draft.updatedAt).toBe(draft.createdAt);
+    expect(runtime.db.select().from(topicDrafts).get()?.createdAt.getTime()).toBe(createdAt);
   });
 
   it('只提供页面目录，不把未知接口、配置或路径穿越变成可读文件', async () => {

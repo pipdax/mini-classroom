@@ -13,7 +13,6 @@ const preferredPort = Number(process.env.PORT ?? 6201);
 const runtime = await startRuntime({
   dbPath: process.env.DB_PATH ?? 'data/weiketang.sqlite',
   port: preferredPort,
-  devMode: process.env.DEV_MODE === 'true',
   // 前端端口可能已顺延，以前端写下的端口文件为准
   frontendUrl: () => (existsSync(WEB_PORT_FILE) ? `http://127.0.0.1:${readFileSync(WEB_PORT_FILE, 'utf8').trim()}` : null),
 });

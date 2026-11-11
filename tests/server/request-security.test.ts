@@ -66,7 +66,7 @@ describe('本机接口的请求边界', () => {
 
   it('允许实际前端端口顺延后的请求，但不放行其他本机网页', async () => {
     const { services } = createHarness();
-    const app = createApp({ services, clock: () => new Date(), devMode: false, frontendUrl: () => 'http://127.0.0.1:6117' });
+    const app = createApp({ services, clock: () => new Date(), frontendUrl: () => 'http://127.0.0.1:6117' });
     for (const [origin, status] of [['http://127.0.0.1:6117', 200], ['http://127.0.0.1:6118', 403]] as const) {
       const response = await app.request('http://127.0.0.1:6201/api/topics', { headers: { Origin: origin } });
       expect(response.status).toBe(status);

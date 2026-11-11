@@ -40,7 +40,7 @@ export interface GenerateGraphPayload {
 }
 
 export interface FillPoolPayload {
-  /** 规划时使用的"当前时间"；开发模式下可由请求覆盖 */
+  /** 触发补池的业务时间；未提供时使用任务执行时间。 */
   now?: string;
 }
 

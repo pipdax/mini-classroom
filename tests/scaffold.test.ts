@@ -8,7 +8,7 @@ import { createHarness } from './fixtures/harness';
 describe('脚手架', () => {
   it('健康检查接口返回 ok', async () => {
     const { call } = createHarness();
-    expect(await call('GET', '/api/health')).toEqual({ status: 200, body: { ok: true, devMode: true } });
+    expect(await call('GET', '/api/health')).toEqual({ status: 200, body: { ok: true } });
   });
 
   it('内存数据库执行迁移后可以读写', () => {
@@ -25,14 +25,14 @@ describe('服务端根路径', () => {
   const clock = () => new Date();
 
   it('知道前端地址时跳转到前端页面，而不是 404', async () => {
-    const app = createApp({ services, clock, devMode: false, frontendUrl: () => 'http://127.0.0.1:6101' });
+    const app = createApp({ services, clock, frontendUrl: () => 'http://127.0.0.1:6101' });
     const res = await app.request('/');
     expect(res.status).toBe(302);
     expect(res.headers.get('Location')).toBe('http://127.0.0.1:6101');
   });
 
   it('前端未启动时说明这是接口服务', async () => {
-    const app = createApp({ services, clock, devMode: false, frontendUrl: () => null });
+    const app = createApp({ services, clock, frontendUrl: () => null });
     const res = await app.request('/');
     expect(res.status).toBe(200);
     expect(await res.text()).toContain('接口服务');

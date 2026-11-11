@@ -51,27 +51,6 @@ export type AskSuggestions = Jsonify<Awaited<ReturnType<Asking['suggest']>>>;
 export type KnowledgeSuggestion = AskSuggestions['suggestions'][number];
 export type { Answer, Stage };
 
-const DEV_NOW_KEY = 'weiketang.devNow';
-
-/** 开发模式下的"模拟当前时间"，只存在本机浏览器里 */
-export const devNow = {
-  get(): string {
-    try {
-      return localStorage.getItem(DEV_NOW_KEY) ?? '';
-    } catch {
-      return '';
-    }
-  },
-  set(value: string): void {
-    try {
-      if (value) localStorage.setItem(DEV_NOW_KEY, value);
-      else localStorage.removeItem(DEV_NOW_KEY);
-    } catch {
-      // 浏览器禁用存储时忽略，只是不记住模拟时间
-    }
-  },
-};
-
 /** 浏览器所在时区："今天""哪一天"都按它划分 */
 export const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -88,8 +67,6 @@ type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 async function request<T>(method: Method, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  const simulated = devNow.get();
-  if (simulated) headers['X-Dev-Now'] = new Date(simulated).toISOString();
   const res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error((data as { error?: string }).error ?? `请求失败（${res.status}）`);
@@ -100,8 +77,6 @@ const query = (params: Record<string, string | undefined>) =>
   new URLSearchParams(Object.entries(params).filter((e): e is [string, string] => e[1] !== undefined)).toString();
 
 export const api = {
-  health: () => request<{ ok: boolean; devMode: boolean }>('GET', '/api/health'),
-
   listTopics: () => request<{ topics: Topic[] }>('GET', '/api/topics'),
   topicDrafts: () => request<{ drafts: TopicDraftSummary[] }>('GET', '/api/topic-drafts'),
   createTopicDraft: (idea: string) => request<TopicDraft>('POST', '/api/topic-drafts', { idea }),

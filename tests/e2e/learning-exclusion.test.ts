@@ -164,7 +164,7 @@ describe('知识点学习偏好', () => {
       },
     };
     const services = createServices({ db: h.db, model, settings: settingsSource(h.db, {}) });
-    const app = createApp({ services, clock: () => DAY1, devMode: true });
+    const app = createApp({ services, clock: () => DAY1 });
     const pending = app.request('/api/sessions/next', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -325,7 +325,7 @@ describe('课堂进行中切换不学', () => {
       },
     };
     const services = createServices({ db: h.db, model, settings: settingsSource(h.db, {}) });
-    const app = createApp({ services, clock: () => DAY1, devMode: true });
+    const app = createApp({ services, clock: () => DAY1 });
     const pending = app.request('/api/attempts', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

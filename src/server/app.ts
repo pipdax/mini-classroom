@@ -10,8 +10,6 @@ import { LearningError } from './views';
 export interface AppDeps {
   services: Services;
   clock: () => Date;
-  /** 开发模式下允许用 X-Dev-Now 请求头覆盖当前时间，用于验收"第二天" */
-  devMode: boolean;
   /** 前端页面地址；直接打开服务端根路径时跳转过去。未知时返回 null */
   frontendUrl?: () => string | null;
   /** 安装版的正式页面目录；不提供时保持源码版的前后端分离运行。 */
@@ -76,7 +74,7 @@ const SettingsPatch = UserSettingsSchema.partial().extend({ applyToCurrentSessio
 const AiTestBody = z.object({ target: z.enum(['text', 'image']), patch: AiSettingsPatchSchema.default({}) });
 
 /** 组装 HTTP 应用；依赖由调用方注入，便于测试。 */
-export function createApp({ services, clock, devMode, frontendUrl, webRoot }: AppDeps) {
+export function createApp({ services, clock, frontendUrl, webRoot }: AppDeps) {
   const { learning, topicPlanning, knowledge, placement, preferences, asking, illustrations } = services;
   const app = new Hono();
 
@@ -105,13 +103,6 @@ export function createApp({ services, clock, devMode, frontendUrl, webRoot }: Ap
     await next();
   });
 
-  const nowOf = (header: string | undefined) => {
-    if (!devMode || !header) return clock();
-    const date = new Date(header);
-    if (Number.isNaN(date.getTime())) throw new LearningError('X-Dev-Now 不是合法的时间', 400);
-    return date;
-  };
-  const now = (c: { req: { header(name: string): string | undefined } }) => nowOf(c.req.header('X-Dev-Now'));
   const body = async <T>(c: { req: { json(): Promise<unknown>; header(name: string): string | undefined } }, schema: z.ZodType<T>) => {
     const contentType = c.req.header('Content-Type')?.split(';')[0]?.trim().toLowerCase();
     if (contentType !== 'application/json') throw new LearningError('请求体必须使用 application/json', 415);
@@ -133,88 +124,88 @@ export function createApp({ services, clock, devMode, frontendUrl, webRoot }: Ap
     });
   }
 
-  app.get('/api/health', (c) => c.json({ ok: true, devMode }));
+  app.get('/api/health', (c) => c.json({ ok: true }));
 
   // ---------- 学习主题与摸底诊断 ----------
 
   app.get('/api/topic-drafts', c => c.json({ drafts: topicPlanning.list() }));
-  app.post('/api/topic-drafts', async c => c.json(topicPlanning.create((await body(c, TopicDraftBody)).idea, now(c)), 201));
+  app.post('/api/topic-drafts', async c => c.json(topicPlanning.create((await body(c, TopicDraftBody)).idea, clock()), 201));
   app.get('/api/topic-drafts/:id', c => c.json(topicPlanning.get(c.req.param('id'))));
   app.post('/api/topic-drafts/:id/messages', async c => {
     const { message, revision } = await body(c, TopicMessageBody);
-    return c.json(topicPlanning.addMessage(c.req.param('id'), message, revision, now(c)), 201);
+    return c.json(topicPlanning.addMessage(c.req.param('id'), message, revision, clock()), 201);
   });
   app.post('/api/topic-drafts/:id/reply', async c =>
-    c.json(await topicPlanning.reply(c.req.param('id'), (await body(c, DraftRevisionBody)).revision, now(c))),
+    c.json(await topicPlanning.reply(c.req.param('id'), (await body(c, DraftRevisionBody)).revision, clock())),
   );
   app.post('/api/topic-drafts/:id/confirm', async c =>
-    c.json(await topicPlanning.confirm(c.req.param('id'), (await body(c, DraftRevisionBody)).revision, now(c))),
+    c.json(await topicPlanning.confirm(c.req.param('id'), (await body(c, DraftRevisionBody)).revision, clock())),
   );
 
   app.get('/api/topics', (c) => c.json({ topics: learning.listTopics() }));
-  app.post('/api/topics', async (c) => c.json(learning.startTopic((await body(c, TopicBody)).title, now(c)), 201));
-  app.patch('/api/topics/:id', async (c) => c.json(learning.updateTopic(c.req.param('id'), await body(c, TopicPatch), now(c))));
+  app.post('/api/topics', async (c) => c.json(learning.startTopic((await body(c, TopicBody)).title, clock()), 201));
+  app.patch('/api/topics/:id', async (c) => c.json(learning.updateTopic(c.req.param('id'), await body(c, TopicPatch), clock())));
 
-  app.get('/api/topics/:id/placement', (c) => c.json(placement.status(c.req.param('id'), now(c))));
+  app.get('/api/topics/:id/placement', (c) => c.json(placement.status(c.req.param('id'), clock())));
   app.post('/api/topics/:id/placement', async (c) =>
-    c.json(placement.begin(c.req.param('id'), (await body(c, PlacementBody)).background, now(c))),
+    c.json(placement.begin(c.req.param('id'), (await body(c, PlacementBody)).background, clock())),
   );
   app.post('/api/topics/:id/placement/answer', async (c) => {
     const { pointId, choice } = await body(c, PlacementAnswerBody);
-    return c.json(placement.answer(c.req.param('id'), pointId, choice, now(c)));
+    return c.json(placement.answer(c.req.param('id'), pointId, choice, clock()));
   });
-  app.post('/api/topics/:id/placement/skip', (c) => c.json(placement.skip(c.req.param('id'), now(c))));
+  app.post('/api/topics/:id/placement/skip', (c) => c.json(placement.skip(c.req.param('id'), clock())));
 
   // ---------- 微课堂 ----------
 
   app.get('/api/sessions/preview', (c) => {
     const { device, timeZone } = PreviewQuery.parse(c.req.query());
-    return c.json(learning.previewNext(now(c), { device, timeZone }));
+    return c.json(learning.previewNext(clock(), { device, timeZone }));
   });
   app.post('/api/sessions/next', async (c) => {
     const { guidance, device, timeZone, fresh } = await body(c, NextSessionBody);
-    return c.json(await learning.nextSession(now(c), { guidance: guidance || undefined, device, timeZone, fresh }));
+    return c.json(await learning.nextSession(clock(), { guidance: guidance || undefined, device, timeZone, fresh }));
   });
-  app.post('/api/sessions/:id/finish', (c) => c.json(learning.finishSession(c.req.param('id'), now(c))));
-  app.post('/api/attempts', async (c) => c.json(await learning.submitAttempt(await body(c, AttemptBody), now(c)), 201));
+  app.post('/api/sessions/:id/finish', (c) => c.json(learning.finishSession(c.req.param('id'), clock())));
+  app.post('/api/attempts', async (c) => c.json(await learning.submitAttempt(await body(c, AttemptBody), clock()), 201));
   app.post('/api/attempts/:id/rating', async (c) =>
-    c.json(learning.rateAttempt(c.req.param('id'), (await body(c, RatingBody)).selfRating, now(c))),
+    c.json(learning.rateAttempt(c.req.param('id'), (await body(c, RatingBody)).selfRating, clock())),
   );
   app.post('/api/attempts/:id/appeal', async (c) =>
-    c.json(await learning.appealAttempt(c.req.param('id'), (await body(c, AppealBody)).reason, now(c))),
+    c.json(await learning.appealAttempt(c.req.param('id'), (await body(c, AppealBody)).reason, clock())),
   );
   app.get('/api/ask-threads', (c) => c.json({ threads: asking.listThreads(ThreadQuery.parse(c.req.query())) }));
-  app.post('/api/ask-threads', async (c) => c.json(asking.createThread(await body(c, ThreadBody), now(c)), 201));
+  app.post('/api/ask-threads', async (c) => c.json(asking.createThread(await body(c, ThreadBody), clock()), 201));
   app.post('/api/ask-threads/:id/suggest', async (c) => {
     const { hint } = await body(c, SuggestBody);
     return c.json(await asking.suggest(c.req.param('id'), hint || undefined));
   });
   app.post('/api/asks', async (c) => {
     const input = await body(c, AskBody);
-    return c.json(await asking.ask({ ...input, quote: input.quote || undefined }, now(c)), 201);
+    return c.json(await asking.ask({ ...input, quote: input.quote || undefined }, clock()), 201);
   });
-  app.post('/api/asks/accept', async (c) => c.json(asking.accept(await body(c, AcceptBody), now(c)), 201));
-  app.post('/api/revisit', async (c) => c.json(learning.answerRevisit((await body(c, RevisitBody)).resumeTopicIds, now(c))));
+  app.post('/api/asks/accept', async (c) => c.json(asking.accept(await body(c, AcceptBody), clock()), 201));
+  app.post('/api/revisit', async (c) => c.json(learning.answerRevisit((await body(c, RevisitBody)).resumeTopicIds, clock())));
 
   // ---------- 认知地图、回看、重新学习 ----------
 
-  app.get('/api/map', (c) => c.json(knowledge.cognitiveMap(now(c))));
+  app.get('/api/map', (c) => c.json(knowledge.cognitiveMap(clock())));
   app.get('/api/points/:id', (c) => c.json(knowledge.pointDetail(c.req.param('id'))));
   app.patch('/api/points/:id/learning', async (c) =>
-    c.json(knowledge.setLearningExcluded(c.req.param('id'), (await body(c, LearningChoiceBody)).excluded, now(c))),
+    c.json(knowledge.setLearningExcluded(c.req.param('id'), (await body(c, LearningChoiceBody)).excluded, clock())),
   );
   app.get('/api/review-days', (c) => c.json({ days: knowledge.reviewDays(ReviewQuery.parse(c.req.query())) }));
   app.get('/api/review-days/:day', (c) =>
     c.json(knowledge.dayReview({ day: DayParam.parse(c.req.param('day')), ...ReviewQuery.parse(c.req.query()) })),
   );
-  app.post('/api/relearn', async (c) => c.json(knowledge.relearnPoints((await body(c, RelearnBody)).knowledgePointIds, now(c))));
-  app.post('/api/existing-knowledge', async (c) => c.json(knowledge.addExistingKnowledge((await body(c, ExistingBody)).text, now(c)), 201));
+  app.post('/api/relearn', async (c) => c.json(knowledge.relearnPoints((await body(c, RelearnBody)).knowledgePointIds, clock())));
+  app.post('/api/existing-knowledge', async (c) => c.json(knowledge.addExistingKnowledge((await body(c, ExistingBody)).text, clock()), 201));
   app.delete('/api/existing-knowledge/:id', (c) => c.json(knowledge.removeExistingKnowledge(c.req.param('id'))));
 
   // ---------- 速查表与导出 ----------
 
   app.get('/api/illustrations/:id', (c) => c.json(illustrations.status(c.req.param('id'))));
-  app.post('/api/illustrations/:id/retry', (c) => c.json(illustrations.retry(c.req.param('id'), now(c))));
+  app.post('/api/illustrations/:id/retry', (c) => c.json(illustrations.retry(c.req.param('id'), clock())));
   app.get('/api/illustrations/:id/image', (c) => {
     const { data, mediaType } = illustrations.image(c.req.param('id'));
     // 画好后不再改变，浏览器可以一直缓存
@@ -222,28 +213,28 @@ export function createApp({ services, clock, devMode, frontendUrl, webRoot }: Ap
   });
 
   app.get('/api/cheatsheets', (c) => c.json({ cheatsheets: knowledge.listCheatsheets() }));
-  app.post('/api/cheatsheets', async (c) => c.json(knowledge.createCheatsheet(await body(c, CheatsheetBody), now(c)), 201));
+  app.post('/api/cheatsheets', async (c) => c.json(knowledge.createCheatsheet(await body(c, CheatsheetBody), clock()), 201));
   app.get('/api/cheatsheets/:id', (c) => c.json(knowledge.getCheatsheet(c.req.param('id'))));
-  app.post('/api/export', async (c) => c.json(knowledge.exportMarkdown(await body(c, ExportBody), now(c))));
+  app.post('/api/export', async (c) => c.json(knowledge.exportMarkdown(await body(c, ExportBody), clock())));
 
   // ---------- 设置与今天的安排 ----------
 
   app.get('/api/settings', (c) => c.json(preferences.getSettings()));
   app.put('/api/settings', async (c) => {
     const { applyToCurrentSession, ...patch } = await body(c, SettingsPatch);
-    const at = now(c);
+    const at = clock();
     const save = () => preferences.updateSettings(patch, at);
     return c.json(applyToCurrentSession
       ? await learning.updateCurrentReviewIntensity(patch.reviewIntensity!, at, save)
       : save());
   });
   app.get('/api/settings/ai', (c) => c.json(preferences.getAiSettings()));
-  app.put('/api/settings/ai', async (c) => c.json(preferences.updateAiSettings(await body(c, AiSettingsPatchSchema), now(c))));
+  app.put('/api/settings/ai', async (c) => c.json(preferences.updateAiSettings(await body(c, AiSettingsPatchSchema), clock())));
   app.post('/api/settings/ai/test', async (c) => {
     const { target, patch } = await body(c, AiTestBody);
     return c.json(await preferences.testAi(target, patch));
   });
-  app.get('/api/today', (c) => c.json(preferences.today(now(c), TimeZoneQuery.parse(c.req.query()).timeZone)));
+  app.get('/api/today', (c) => c.json(preferences.today(clock(), TimeZoneQuery.parse(c.req.query()).timeZone)));
 
   // 页面与接口使用同一来源，安装版不需要开发服务器或放宽跨站限制。
   if (webRoot) {

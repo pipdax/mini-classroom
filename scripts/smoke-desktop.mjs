@@ -45,7 +45,7 @@ async function launch() {
   assert.equal(identity.nodeIntegration, false);
   assert.equal(await page.evaluate(() => typeof window.require), 'undefined');
   const health = await page.evaluate(async () => (await fetch('/api/health')).json());
-  assert.deepEqual(health, { ok: true, devMode: false });
+  assert.deepEqual(health, { ok: true });
   return { instance, page, origin };
 }
 

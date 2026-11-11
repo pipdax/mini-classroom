@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { type Preview, type Session, type Topic, api, devNow } from '../api';
+import { type Preview, type Session, type Topic, api } from '../api';
 import { Icon } from '../components/Icon';
 import { SessionContents, describeCounts, useSessionStart } from '../components/SessionPreview';
 import { usePolling, useResource } from '../hooks';
@@ -16,7 +16,7 @@ export function HomeScreen(props: { topics: Topic[] | null; topicsError: string;
   }, [reloadPreview, onTopicsChanged]);
   const preparing = preview.data?.preparing === true || (topics ?? []).some(topic => topic.graphStatus === 'pending' || topic.placementStatus === 'preparing');
   usePolling(preparing, refresh);
-  const date = new Date(devNow.get() || Date.now()).toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' });
+  const date = new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' });
 
   return (
     <div className="home-page">

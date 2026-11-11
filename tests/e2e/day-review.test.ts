@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MCQ } from '../fixtures/fake-model';
-import { DAY, createHarness } from '../fixtures/harness';
+import { DAY, DAY1, createHarness } from '../fixtures/harness';
 
 // 北京时间 10 月 21 日凌晨 4 点，UTC 还是 10 月 20 日：用来检验"哪一天"按用户时区划分
 const LATE_NIGHT = new Date('2026-10-20T20:00:00Z');
@@ -90,7 +90,93 @@ describe('按天回看：那一天的内容', () => {
     expect(own.topic.title).toBe('TypeScript 常用技能');
     expect(own.entries.length).toBeGreaterThan(0);
     expect((await call('GET', `/api/review-days/2026-10-20${query({ timeZone: 'UTC', topicId: other })}`)).body.entries).toEqual([]);
+    expect((await call('GET', `/api/review-days/2026-10-20${query({ timeZone: 'UTC', topicId: other })}`)).body.sessions).toEqual([]);
+    expect(own.sessions.flatMap((session: any) => session.items).every((item: any) => item.topicTitle === own.topic.title)).toBe(true);
     expect((await call('GET', `/api/review-days/2026-01-01${query({ timeZone: 'UTC' })}`)).body.entries).toEqual([]);
     expect((await call('GET', `/api/review-days/20261020${query({ timeZone: 'UTC' })}`)).status).toBe(400);
+  });
+});
+
+describe('完整历史课程保留', () => {
+  it('开始后尚未作答的课程也能回看完整内容，且不提前公开题目答案', async () => {
+    const h = createHarness();
+    await h.startTopic();
+    const session = (await h.call('POST', '/api/sessions/next', { timeZone: 'UTC' })).body.session;
+    const callsBefore = h.calls.length;
+    const days = (await h.call('GET', '/api/review-days?timeZone=UTC')).body.days;
+    expect(days).toEqual([{ day: '2026-10-20', sessionCount: 1, pointCount: session.items.length }]);
+
+    const review = (await h.call('GET', '/api/review-days/2026-10-20?timeZone=UTC')).body;
+    expect(review.entries).toEqual([]);
+    expect(review.sessions).toHaveLength(1);
+    const course = review.sessions[0];
+    expect(course).toMatchObject({ id: session.id, startedAt: DAY1.toISOString(), finishedAt: null });
+    expect(course.items.map((item: any) => item.id)).toEqual(session.items.map((item: any) => item.id));
+    for (const [index, item] of course.items.entries()) {
+      expect(item.record).toBeNull();
+      expect(item.explanation).toBe(session.items[index].explanation);
+      expect(item.question).toEqual(session.items[index].question);
+      expect(item.question).not.toHaveProperty('answerIndex');
+      expect(item.question).not.toHaveProperty('referenceAnswer');
+    }
+    expect(h.calls).toHaveLength(callsBefore);
+  });
+
+  it('同一天的多节课程分别保留，提前结束也不会丢失未作答内容', async () => {
+    const h = createHarness();
+    await h.startTopic();
+    const first = (await h.call('POST', '/api/sessions/next', { timeZone: 'UTC' })).body.session;
+    await h.call('POST', '/api/attempts', { sessionId: first.id, itemId: first.items[0].id, answer: { choice: MCQ.answerIndex } });
+    const later = new Date(DAY1.getTime() + 3600 * 1000);
+    expect((await h.call('POST', `/api/sessions/${first.id}/finish`, undefined, later)).status).toBe(200);
+    await h.worker.runUntilIdle();
+    const second = (await h.call('POST', '/api/sessions/next', { timeZone: 'UTC' }, later)).body.session;
+    expect(second).not.toBeNull();
+
+    const review = (await h.call('GET', '/api/review-days/2026-10-20?timeZone=UTC')).body;
+    expect(review.sessions.map((course: any) => course.id)).toEqual([first.id, second.id]);
+    expect(review.sessions[0].finishedAt).toBe(later.toISOString());
+    expect(review.sessions[0].items).toHaveLength(first.items.length);
+    expect(review.sessions[0].items[0].record).toMatchObject({ correct: true, question: { answerIndex: MCQ.answerIndex } });
+    expect(review.sessions[0].items[1].record).toBeNull();
+    expect(review.sessions[0].items[1].explanation).toBe(first.items[1].explanation);
+    expect((await h.call('GET', '/api/review-days?timeZone=UTC')).body.days[0].sessionCount).toBe(2);
+  });
+
+  it('跨午夜的课程在开始日和作答日均可找到，作答仍归入实际作答当天', async () => {
+    const h = createHarness();
+    const beforeMidnight = new Date('2026-10-20T23:50:00Z');
+    const afterMidnight = new Date('2026-10-21T00:10:00Z');
+    await h.startTopic('跨天课程', { now: beforeMidnight });
+    const course = (await h.call('POST', '/api/sessions/next', { timeZone: 'UTC' }, beforeMidnight)).body.session;
+    await h.call('POST', '/api/attempts', { sessionId: course.id, itemId: course.items[0].id, answer: { choice: MCQ.answerIndex } }, afterMidnight);
+    const days = (await h.call('GET', '/api/review-days?timeZone=UTC')).body.days;
+    expect(days.map((day: any) => day.day)).toEqual(['2026-10-21', '2026-10-20']);
+    for (const day of days) {
+      const review = (await h.call('GET', `/api/review-days/${day.day}?timeZone=UTC`)).body;
+      expect(review.sessions.map((session: any) => session.id)).toEqual([course.id]);
+      expect(review.sessions[0].items).toHaveLength(course.items.length);
+      expect(review.entries).toHaveLength(day.day === '2026-10-21' ? 1 : 0);
+    }
+  });
+
+  it('过去与未来日期的旧课程都保留，切回当前时间和暂停主题不会改写课程', async () => {
+    const h = createHarness();
+    const oldTime = new Date('2025-02-03T09:00:00Z');
+    const futureTime = new Date('2040-01-02T09:00:00Z');
+    const topicId = await h.startTopic('长期保留', { now: oldTime });
+    const oldCourse = (await h.call('POST', '/api/sessions/next', { timeZone: 'UTC' }, oldTime)).body.session;
+    await h.call('POST', `/api/sessions/${oldCourse.id}/finish`, undefined, oldTime);
+    await h.worker.runUntilIdle();
+    const oldReview = (await h.call('GET', '/api/review-days/2025-02-03?timeZone=UTC')).body;
+    const futureCourse = (await h.call('POST', '/api/sessions/next', { timeZone: 'UTC' }, futureTime)).body.session;
+    expect(futureCourse).not.toBeNull();
+    await h.call('PATCH', `/api/topics/${topicId}`, { status: 'paused' }, DAY1);
+
+    const days = (await h.call('GET', '/api/review-days?timeZone=UTC', undefined, DAY1)).body.days;
+    expect(days.map((day: any) => day.day)).toEqual(['2040-01-02', '2025-02-03']);
+    expect((await h.call('GET', '/api/review-days/2025-02-03?timeZone=UTC')).body.sessions).toEqual(oldReview.sessions);
+    expect((await h.call('GET', '/api/review-days/2040-01-02?timeZone=UTC')).body.sessions[0].id).toBe(futureCourse.id);
+    expect((await h.call('GET', `/api/review-days${query({ timeZone: 'UTC', topicId })}`)).body.days).toEqual(days);
   });
 });

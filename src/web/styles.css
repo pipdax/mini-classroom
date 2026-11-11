@@ -415,6 +415,12 @@ pre, code { font-family: var(--font-code); }
 .day-records > div + div > .record { border-top: 1px solid var(--rule); padding-top: 20px; }
 .record-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--muted); margin-bottom: 10px; }
 .record-head strong { color: var(--text); font-weight: 600; }
+.history-sessions { display: grid; gap: 32px; }
+.history-session { min-width: 0; }
+.history-session-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding-bottom: 16px; margin-bottom: 20px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.history-session-heading h2 { font-size: 18px; font-weight: 600; margin-bottom: 6px; }
+.history-session-heading .actions-row { margin-top: 0; }
+.review-prediction { padding-bottom: 16px; margin-bottom: 16px; border-bottom: 1px solid var(--border); }
 
 /* 首页两列：2 × 538 + 24 = 1100，两个主入口共用一个首屏。 */
 .home-heading .greeting { font-size: 36px; }
@@ -426,6 +432,23 @@ pre, code { font-family: var(--font-code); }
 .history-filter > span { flex: none; color: var(--muted); }
 .history-filter .select { width: 240px; max-width: 100%; min-width: 0; }
 .history-day .row-title { white-space: normal; }
+.history-browse { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+.history-calendar { min-width: 0; }
+.calendar-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+.calendar-month { flex: 1; min-width: 150px; }
+.calendar-month .input { width: 100%; max-width: 190px; }
+.calendar-navigation { display: flex; align-items: center; gap: 4px; }
+.calendar-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; }
+.calendar-table th { padding: 6px 0 12px; font-weight: 400; color: var(--muted); }
+.calendar-table td { padding: 3px; vertical-align: top; }
+.calendar-day { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 56px; border: 1px solid transparent; border-radius: 10px; color: var(--muted); }
+.calendar-day.has-courses { background: var(--ground); border-color: var(--border); color: var(--text); }
+.calendar-day.has-courses:hover { background: var(--active); border-color: var(--accent); }
+.calendar-day[aria-current="date"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.calendar-count { color: var(--accent); font-size: var(--fs-small); line-height: 16px; }
+.calendar-hint { margin-top: 14px; }
+.history-all-days { min-width: 0; border-left: 1px solid var(--border); padding-left: 28px; }
+.history-all-days h3 { margin-bottom: 12px; font-size: var(--fs-section); font-weight: 600; }
 .home-entries { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin-top: 28px; }
 .home-entry { display: flex; flex-direction: column; padding: 28px; min-width: 0; }
 .home-entry-label { display: flex; gap: 8px; align-items: center; color: var(--accent); font-size: var(--fs-small); margin-bottom: 16px; }
@@ -478,6 +501,8 @@ pre, code { font-family: var(--font-code); }
   .home-heading-top { margin-bottom: 18px; }
   .history-filter { width: 100%; }
   .history-filter .select { flex: 1; }
+  .history-browse { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .history-all-days { border-left: 0; border-top: 1px solid var(--border); padding: 20px 0 0; }
   .home-entry { padding: 22px; }
   .home-search input { font-size: 16px; }
 }

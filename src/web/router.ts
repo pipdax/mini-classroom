@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { isCalendarMonth } from './history-calendar';
 
 /**
  * 页面地址（hash 路由，静态部署也能用）：
@@ -11,7 +12,7 @@ export type PersonalizationTab = 'learning' | 'prompts';
 export type Route =
   | { name: 'home' }
   | { name: 'today' }
-  | { name: 'history'; topicId?: string }
+  | { name: 'history'; topicId?: string; month?: string }
   | { name: 'learn' }
   | { name: 'map'; pointId?: string }
   | { name: 'topic'; topicId: string }
@@ -28,8 +29,10 @@ export function parseRoute(hash: string): Route {
   switch (parts[0]) {
     case 'today':
       return { name: 'today' };
-    case 'history':
-      return { name: 'history', topicId: params.get('topic') || undefined };
+    case 'history': {
+      const month = params.get('month') ?? '';
+      return { name: 'history', topicId: params.get('topic') || undefined, month: isCalendarMonth(month) ? month : undefined };
+    }
     case 'learn':
       return { name: 'learn' };
     case 'map':
@@ -59,8 +62,12 @@ export function routeHash(route: Route): string {
       return '#/';
     case 'today':
       return '#/today';
-    case 'history':
-      return `#/history${route.topicId ? `?topic=${encodeURIComponent(route.topicId)}` : ''}`;
+    case 'history': {
+      const params = new URLSearchParams();
+      if (route.topicId) params.set('topic', route.topicId);
+      if (route.month && isCalendarMonth(route.month)) params.set('month', route.month);
+      return `#/history${params.size ? `?${params}` : ''}`;
+    }
     case 'learn':
       return '#/learn';
     case 'map':

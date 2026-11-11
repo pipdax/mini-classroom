@@ -1,4 +1,5 @@
 import type { LearningRecord } from '../api';
+import type { Predict } from '../../shared/content';
 import { ERROR_LABEL, RATING_LABEL, formatTime } from '../labels';
 import { RichMarkdown } from '../RichMarkdown';
 import { AnswerArea, type HiddenQuestion, QuestionStem } from './Questions';
@@ -29,7 +30,7 @@ function verdictOf(record: LearningRecord): { text: string; tone: 'pos' | 'neg' 
 }
 
 /** 一次作答的完整留档：讲解（可折叠）、题目与正确答案、自己的作答、批改、申诉结果 */
-export function RecordView({ record, label, explanationOpen }: { record: LearningRecord; label: string; explanationOpen: boolean }) {
+export function RecordView({ record, label, explanationOpen, predict }: { record: LearningRecord; label: string; explanationOpen: boolean; predict?: Predict | null }) {
   const verdict = verdictOf(record);
   const answer = record.answer;
   const question = record.question;
@@ -45,20 +46,7 @@ export function RecordView({ record, label, explanationOpen }: { record: Learnin
         <span className={`pill ${verdict.tone}`}>{verdict.text}</span>
       </div>
 
-      {record.explanation && (
-        <details open={explanationOpen}>
-          <summary className="card-link">讲解</summary>
-          <div className="reading lesson-block" style={{ marginTop: 12 }}>
-            <RichMarkdown>{record.explanation}</RichMarkdown>
-            {record.steps?.map((step, i) => (
-              <div className="step" key={i}>
-                <div className="step-count">第 {i + 1} 步</div>
-                <RichMarkdown>{step}</RichMarkdown>
-              </div>
-            ))}
-          </div>
-        </details>
-      )}
+      <ReviewExplanation explanation={record.explanation} steps={record.steps} predict={predict} open={explanationOpen} />
 
       {record.connection && (
         <div className="reading">
@@ -126,5 +114,34 @@ export function RecordView({ record, label, explanationOpen }: { record: Learnin
         </div>
       )}
     </article>
+  );
+}
+
+/** 回看时完整展示原讲解，包括分步内容和预测揭晓。 */
+export function ReviewExplanation({ explanation, steps, predict, open }: {
+  explanation: string | null;
+  steps: string[] | null;
+  predict?: Predict | null;
+  open: boolean;
+}) {
+  if (!explanation) return null;
+  return (
+    <details open={open}>
+      <summary className="card-link">讲解</summary>
+      <div className="reading lesson-block" style={{ marginTop: 12 }}>
+        {predict && <div className="review-prediction">
+          <RichMarkdown>{predict.scenario}</RichMarkdown>
+          <ol type="A">{predict.options.map((option, index) => <li key={index}>{option}</li>)}</ol>
+          <p><strong>预测揭晓：{String.fromCharCode(65 + predict.answerIndex)}。</strong> {predict.reveal}</p>
+        </div>}
+        <RichMarkdown>{explanation}</RichMarkdown>
+        {steps?.map((step, index) => (
+          <div className="step" key={index}>
+            <div className="step-count">第 {index + 1} 步</div>
+            <RichMarkdown>{step}</RichMarkdown>
+          </div>
+        ))}
+      </div>
+    </details>
   );
 }

@@ -8,18 +8,18 @@ import { HistoryScreen } from '../../src/web/screens/HistoryScreen';
 vi.mock('../../src/web/hooks', () => ({ useResource: vi.fn() }));
 
 const days: ReviewDay[] = [
-  { day: '2026-11-02', pointCount: 3 },
-  { day: '2026-11-01', pointCount: 1 },
-  { day: '2026-10-31', pointCount: 2 },
-  { day: '2026-10-30', pointCount: 2 },
-  { day: '2026-10-29', pointCount: 4 },
-  { day: '2026-10-28', pointCount: 1 },
-  { day: '2025-11-02', pointCount: 5 },
+  { day: '2026-11-02', sessionCount: 2, pointCount: 3 },
+  { day: '2026-11-01', sessionCount: 1, pointCount: 1 },
+  { day: '2026-10-31', sessionCount: 1, pointCount: 2 },
+  { day: '2026-10-30', sessionCount: 1, pointCount: 2 },
+  { day: '2026-10-29', sessionCount: 2, pointCount: 4 },
+  { day: '2026-10-28', sessionCount: 1, pointCount: 1 },
+  { day: '2025-11-02', sessionCount: 3, pointCount: 5 },
 ];
 
 function render(topicId?: string, topicsError = '') {
   return renderToStaticMarkup(createElement(HistoryScreen, {
-    topicId, topics: [], topicsError, onTopicsChanged: () => {},
+    topicId, month: '2026-11', topics: [], topicsError, onTopicsChanged: () => {},
   }));
 }
 
@@ -32,9 +32,9 @@ describe('历史课程', () => {
   it('全部学习日期均可回看，跨年的同月同日不会混淆', () => {
     const html = render();
     for (const day of days) expect(html).toContain(`href="#/review/${day.day}"`);
-    expect(html.match(/查看课程/g)).toHaveLength(days.length);
+    expect(html.match(/class="row-card history-day"/g)).toHaveLength(days.length);
     expect(html.indexOf('2026年11月2日')).toBeLessThan(html.indexOf('2025年11月2日'));
-    expect(html).toContain('学过 3 个知识点');
+    expect(html).toContain('2 节课程 · 3 个知识点');
     expect(html).toContain('7 天');
   });
 

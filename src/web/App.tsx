@@ -106,7 +106,7 @@ export function App() {
         <main className="canvas">
           {route.name === 'home' && <HomeScreen topics={topics.data} topicsError={topics.error} onTopicsChanged={topics.reload} onStart={startSession} />}
           {route.name === 'today' && <TodayScreen topics={topics.data} onTopicsChanged={topics.reload} onStart={startSession} />}
-          {route.name === 'history' && <HistoryScreen key={route.topicId ?? 'all'} topicId={route.topicId} topics={topics.data} topicsError={topics.error} onTopicsChanged={topics.reload} />}
+          {route.name === 'history' && <HistoryScreen key={route.topicId ?? 'all'} topicId={route.topicId} month={route.month} topics={topics.data} topicsError={topics.error} onTopicsChanged={topics.reload} />}
           {route.name === 'learn' && <LearnScreen initial={session} onDone={() => setSession(null)} />}
           {route.name === 'map' && <MapScreen pointId={route.pointId} />}
           {route.name === 'topic' && <TopicScreen key={route.topicId} topicId={route.topicId} onTopicsChanged={topics.reload} />}

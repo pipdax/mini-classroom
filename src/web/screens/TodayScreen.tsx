@@ -255,7 +255,7 @@ function Days({ days }: { days: ReviewDay[] | null }) {
         <h2 id="days-title">历史课程</h2>
         <a className="card-link" href={routeHash({ name: 'history' })}>查看全部<Icon name="chevron" /></a>
       </header>
-      {days && days.length === 0 && <div className="empty">学完第一节后，这里可以按天重读当时的讲解。</div>}
+      {days && days.length === 0 && <div className="empty">开始第一节后，就可以从历史课程的日历回看完整内容。</div>}
       <div className="rows">
         {recent.map((d) => (
           <button key={d.day} type="button" className="row-card" onClick={() => openReview(d.day)}>

@@ -101,7 +101,7 @@ export function TopicScreen({ topicId, onTopicsChanged }: { topicId: string; onT
               <header>
                 <h2 id="topic-days">按天回看</h2>
               </header>
-              {days.data && days.data.length === 0 && <p className="muted">学过之后，可以按天重读这个主题的讲解。</p>}
+              {days.data && days.data.length === 0 && <p className="muted">开始课程后，可以按天回看这个主题的完整内容。</p>}
               <div className="rows">
                 {(days.data ?? []).slice(0, 6).map((d) => (
                   <button key={d.day} type="button" className="row-card" style={{ minHeight: 48 }} onClick={() => openReview(d.day, topicId)}>

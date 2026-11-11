@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { AskPanel, type AskPanelHandle } from '../components/AskPanel';
 import { Icon, Mark } from '../components/Icon';
-import { RecordView } from '../components/RecordView';
+import { HistorySessionView } from '../components/HistorySessionView';
 import { SelectionToAsk } from '../components/SelectionToAsk';
 import { useResource } from '../hooks';
 import { STAGE_LABEL, formatDay } from '../labels';
@@ -22,14 +22,14 @@ export function DayReviewPage({ day, topicId }: { day: string; topicId?: string 
   // 标签页标题写明回看哪一天
   useEffect(() => {
     const original = document.title;
-    document.title = `回看 ${formatDay(day)} · 微课堂`;
+    document.title = `回看 ${day} · 微课堂`;
     return () => {
       document.title = original;
     };
   }, [day]);
 
   const data = review.data;
-  const points = data ? [...new Map(data.entries.map((e) => [e.point.id, e.point])).values()] : [];
+  const points = data ? [...new Map(data.sessions.flatMap(session => session.items).map(item => [item.point.id, item.point])).values()] : [];
   const learned = points.filter((p) => LEARNED.has(p.stage));
   const allTopics = data?.topic === null;
 
@@ -54,16 +54,17 @@ export function DayReviewPage({ day, topicId }: { day: string; topicId?: string 
         </a>
       </header>
       <main className="plain-sheet">
-        <a className="back-link" href={routeHash({ name: 'history', topicId })}><Icon name="back" />返回历史课程</a>
+        <a className="back-link" href={routeHash({ name: 'history', topicId, month: day.slice(0, 7) })}><Icon name="back" />返回历史课程</a>
         <div className="title-row">
           <div>
-            <h1>{formatDay(day)}的回看</h1>
-            <p className="sub">{data ? `${data.topic?.title ?? '全部主题'} · 学过 ${points.length} 个知识点 · ${data.entries.length} 次作答` : '正在读取…'}</p>
+            <h1>{day.slice(0, 4)}年{formatDay(day)}的课程</h1>
+            <p className="sub">{data ? `${data.topic?.title ?? '全部主题'} · ${data.sessions.length} 节课程 · 当天 ${data.entries.length} 次作答` : '正在读取…'}</p>
+            {data && <p className="muted small">展示当天开始或作答过的课程，按原顺序保留完整内容。</p>}
           </div>
         </div>
         {review.error && <p className="error-text">{review.error}</p>}
-        {data && data.entries.length === 0 && <div className="empty">这一天没有学习记录。</div>}
-        {data && data.entries.length > 0 && (
+        {data && data.sessions.length === 0 && <div className="empty">这一天没有课程记录。</div>}
+        {data && data.sessions.length > 0 && (
           <div className="grid top">
             <SelectionToAsk
               scope=".day-records"
@@ -73,13 +74,9 @@ export function DayReviewPage({ day, topicId }: { day: string; topicId?: string 
                 askRef.current?.quote(text);
               }}
             />
-            <article className="span-8 day-records">
-              {data.entries.map(({ topicTitle, point, record }) => (
-                <div key={record.attemptId} data-point-id={point.id}>
-                  <RecordView record={record} label={allTopics ? `${topicTitle} · ${point.title}` : point.title} explanationOpen />
-                </div>
-              ))}
-            </article>
+            <div className="span-8 history-sessions">
+              {data.sessions.map((session, index) => <HistorySessionView key={session.id} session={session} number={index + 1} allTopics={allTopics} />)}
+            </div>
             <aside className="span-4 rail">
               <section className="panel" aria-labelledby="day-points">
                 <header>

@@ -10,7 +10,7 @@ import { enqueue } from '../jobs/queue';
 import type { Db } from '../store/db';
 import { getTopic, loadExistingKnowledge, loadPoints, loadStates, saveState, wasDecomposed } from '../store/repo';
 import { attempts, cheatsheets, connections, existingKnowledge, items, knowledgePoints, memoryStates, relations, sessionItems, sessions, topics } from '../store/schema';
-import { LearningError, dayFormatter, dayRange, toRecord } from './views';
+import { LearningError, dayFormatter, dayRange, formLabel, itemBody, toRecord } from './views';
 
 export interface KnowledgeDeps {
   db: Db;
@@ -142,30 +142,40 @@ export function createKnowledge({ db, settings }: KnowledgeDeps) {
   }
 
   /**
-   * 按天回看：有学习记录的日子（按用户所在时区划分），最近的在前。
-   * 指定主题时只算这个主题的知识点。
+   * 课程开始或发生作答的日期都能回看，按用户时区划分，最近的在前。
+   * 每节课程按当天完整内容统计，包含尚未作答的部分。
    */
   function reviewDays(input: { timeZone: string; topicId?: string }) {
     if (input.topicId && !getTopic(db, input.topicId)) throw new LearningError('学习主题不存在', 404);
     const dayOf = dayFormatter(input.timeZone);
-    const rows = db
-      .select({ at: attempts.createdAt, knowledgePointId: items.knowledgePointId })
-      .from(attempts)
-      .innerJoin(items, eq(attempts.itemId, items.id))
-      .innerJoin(knowledgePoints, eq(items.knowledgePointId, knowledgePoints.id))
-      .where(input.topicId ? eq(knowledgePoints.topicId, input.topicId) : undefined)
-      .all();
-    const pointsByDay = new Map<string, Set<string>>();
-    for (const row of rows) {
-      const day = dayOf(row.at);
-      pointsByDay.set(day, (pointsByDay.get(day) ?? new Set()).add(row.knowledgePointId));
+    const courses = new Map<string, { days: Set<string>; pointIds: Set<string> }>();
+    for (const row of sessionDates(input.topicId)) {
+      let course = courses.get(row.sessionId);
+      if (!course) {
+        course = { days: new Set([dayOf(row.startedAt)]), pointIds: new Set() };
+        courses.set(row.sessionId, course);
+      }
+      if (row.answeredAt) course.days.add(dayOf(row.answeredAt));
+      if (row.knowledgePointId) course.pointIds.add(row.knowledgePointId);
     }
-    return [...pointsByDay]
-      .map(([day, pointIds]) => ({ day, pointCount: pointIds.size }))
+    const byDay = new Map<string, { sessionCount: number; pointIds: Set<string> }>();
+    for (const course of courses.values()) {
+      for (const day of course.days) {
+        let summary = byDay.get(day);
+        if (!summary) {
+          summary = { sessionCount: 0, pointIds: new Set() };
+          byDay.set(day, summary);
+        }
+        summary.sessionCount++;
+        for (const pointId of course.pointIds) summary.pointIds.add(pointId);
+      }
+    }
+    return [...byDay]
+      .map(([day, summary]) => ({ day, sessionCount: summary.sessionCount, pointCount: summary.pointIds.size }))
       .sort((a, b) => b.day.localeCompare(a.day));
   }
 
-  /** 按天回看：那一天的全部作答留档（讲解、题目、回答、批改），按当时的先后顺序 */
+  /** 当天的作答留档与完整课程分别返回；未作答内容保留题目，但不提前公开答案。 */
   function dayReview(input: { day: string; timeZone: string; topicId?: string }) {
     const topic = input.topicId ? getTopic(db, input.topicId) : null;
     if (input.topicId && !topic) throw new LearningError('学习主题不存在', 404);
@@ -177,9 +187,43 @@ export function createKnowledge({ db, settings }: KnowledgeDeps) {
       (row) => dayOf(row.attempt.createdAt) === input.day,
     );
     const states = loadStates(db);
+    const sessionIds = [...new Set(sessionDates(input.topicId, { from, to })
+      .filter(row => dayOf(row.startedAt) === input.day || (row.answeredAt && dayOf(row.answeredAt) === input.day))
+      .map(row => row.sessionId))];
+    const courseRows = sessionIds.length === 0 ? [] : db.select().from(sessions)
+      .where(inArray(sessions.id, sessionIds)).orderBy(asc(sessions.startedAt), asc(sessions.id)).all();
+    const contentRows = sessionIds.length === 0 ? [] : db
+      .select({ sessionId: sessionItems.sessionId, purpose: sessionItems.purpose, item: items, point: knowledgePoints, topicTitle: topics.title, attempt: attempts })
+      .from(sessionItems)
+      .innerJoin(items, eq(sessionItems.itemId, items.id))
+      .innerJoin(knowledgePoints, eq(items.knowledgePointId, knowledgePoints.id))
+      .innerJoin(topics, eq(knowledgePoints.topicId, topics.id))
+      .leftJoin(attempts, and(eq(attempts.sessionId, sessionItems.sessionId), eq(attempts.itemId, sessionItems.itemId)))
+      .where(and(inArray(sessionItems.sessionId, sessionIds), input.topicId ? eq(knowledgePoints.topicId, input.topicId) : undefined))
+      .orderBy(asc(sessionItems.position)).all();
+    const contents = new Map<string, typeof contentRows>();
+    for (const row of contentRows) {
+      const list = contents.get(row.sessionId) ?? [];
+      list.push(row);
+      contents.set(row.sessionId, list);
+    }
     return {
       day: input.day,
       topic: topic ?? null,
+      sessions: courseRows.map(session => ({
+        id: session.id,
+        startedAt: session.startedAt,
+        finishedAt: session.finishedAt,
+        items: (contents.get(session.id) ?? []).map(row => ({
+          id: row.item.id,
+          purpose: row.purpose,
+          formLabel: formLabel(row.item.form),
+          topicTitle: row.topicTitle,
+          point: { id: row.point.id, title: row.point.title, stage: (states.get(row.point.id) ?? UNLEARNED).stage },
+          ...itemBody(row.item),
+          record: row.attempt ? toRecord({ item: row.item, attempt: row.attempt }) : null,
+        })),
+      })),
       entries: rows.map((row) => ({
         topicTitle: row.topicTitle,
         point: { id: row.point.id, title: row.point.title, stage: (states.get(row.point.id) ?? UNLEARNED).stage },
@@ -326,6 +370,23 @@ export function createKnowledge({ db, settings }: KnowledgeDeps) {
   }
 
   // ---------- 内部 ----------
+
+  /** 只读取课程日期索引，按天查询时先缩小范围，避免加载全部历史课程正文。 */
+  function sessionDates(topicId?: string, range?: { from: Date; to: Date }) {
+    return db.select({ sessionId: sessions.id, startedAt: sessions.startedAt, answeredAt: attempts.createdAt, knowledgePointId: items.knowledgePointId })
+      .from(sessions)
+      .leftJoin(sessionItems, eq(sessionItems.sessionId, sessions.id))
+      .leftJoin(items, eq(sessionItems.itemId, items.id))
+      .leftJoin(knowledgePoints, eq(items.knowledgePointId, knowledgePoints.id))
+      .leftJoin(attempts, and(eq(attempts.sessionId, sessions.id), eq(attempts.itemId, items.id)))
+      .where(and(
+        topicId ? eq(knowledgePoints.topicId, topicId) : undefined,
+        range ? or(
+          and(gte(sessions.startedAt, range.from), lt(sessions.startedAt, range.to)),
+          and(gte(attempts.createdAt, range.from), lt(attempts.createdAt, range.to)),
+        ) : undefined,
+      )).all();
+  }
 
   /** 作答留档连同所属的内容、知识点和主题，按作答时间排序 */
   function loadRecords(filter: SQL | undefined) {

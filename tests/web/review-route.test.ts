@@ -9,6 +9,8 @@ describe('页面地址', () => {
       { name: 'today' },
       { name: 'history' },
       { name: 'history', topicId: '主题 / A&B' },
+      { name: 'history', topicId: '主题 / A&B', month: '2025-12' },
+      { name: 'history', month: '2040-01' },
       { name: 'learn' },
       { name: 'map' },
       { name: 'map', pointId: 'p1' },
@@ -46,6 +48,13 @@ describe('页面地址', () => {
     expect(parseRoute('#/history')).toEqual({ name: 'history', topicId: undefined });
     expect(parseRoute('#/history?topic=topic-1')).toEqual({ name: 'history', topicId: 'topic-1' });
     expect(parseRoute('#/history?topic=')).toEqual({ name: 'history', topicId: undefined });
+  });
+
+  it('日历月份在刷新后保留，非法月份回到默认月份', () => {
+    expect(parseRoute('#/history?month=2024-02')).toEqual({ name: 'history', topicId: undefined, month: '2024-02' });
+    for (const month of ['2026-00', '2026-13', '202611', '0000-01']) {
+      expect(parseRoute(`#/history?month=${month}`)).toMatchObject({ name: 'history', month: undefined });
+    }
   });
 
   it('个性化的两个标签有独立地址，刷新后保持当前分类', () => {

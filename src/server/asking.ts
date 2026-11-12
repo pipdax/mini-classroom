@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { asc, desc, eq, sql } from 'drizzle-orm';
 import type { StructuredModel } from '../ai/gateway';
 import { type AskContext, answerQuestion, suggestKnowledge } from '../ai/generators';
+import { requestClassification } from '../jobs/classify-domains';
 import { enqueue } from '../jobs/queue';
 import type { LessonContent, Question } from '../shared/content';
 import type { Db } from '../store/db';
@@ -105,7 +106,10 @@ export function createAsking({ db, model }: AskingDeps) {
     const existing = new Set(points.filter((p) => p.topicId === anchor.topicId).map((p) => p.title.trim()));
     const fresh = input.points.filter((p) => !existing.has(p.title.trim()));
     const ids = addPoints(db, anchor, fresh.map((p) => ({ title: p.title, summary: p.summary, prerequisite: p.kind === 'prerequisite' })), 'asked', now);
-    if (ids.length > 0) enqueue(db, 'fill_pool', { now: now.toISOString() }, now, { dedupe: true });
+    if (ids.length > 0) {
+      enqueue(db, 'fill_pool', { now: now.toISOString() }, now, { dedupe: true });
+      requestClassification(db, now);
+    }
     return { added: ids.length, skipped: input.points.length - fresh.length, topicId: anchor.topicId, pointIds: ids };
   }
 

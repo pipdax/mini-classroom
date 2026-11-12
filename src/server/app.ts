@@ -64,6 +64,12 @@ const RevisitBody = z.object({ resumeTopicIds: z.array(z.string()) });
 const RelearnBody = z.object({ knowledgePointIds: z.array(z.string()).min(1, '请选择要重新学习的知识点') });
 const LearningChoiceBody = z.object({ excluded: z.boolean() });
 const ExistingBody = z.object({ text: z.string().trim().min(1, '请输入已有知识').max(100, '已有知识不超过 100 字') });
+const DomainName = z.string().trim().min(1, '请输入领域名称').max(30, '领域名称不超过 30 字');
+const DomainBody = z.object({ name: DomainName, parentId: z.string().nullable() });
+const DomainPatch = z.object({ name: DomainName });
+const AssignmentBody = z.object({
+  assignments: z.array(z.object({ kind: z.enum(['point', 'existing']), id: z.string(), domainId: z.string() })).min(1, '请至少选一项'),
+});
 const CheatsheetBody = z.object({ topicIds: z.array(z.string()).min(1, '请选择至少一个学习主题'), stages: z.array(z.enum(STAGES)).optional() });
 const ExportBody = z.object({ topicIds: z.array(z.string()).min(1, '请选择至少一个学习主题'), records: z.boolean(), cheatsheetId: z.string().optional() });
 const ReviewQuery = z.object({ timeZone: z.string().min(1), topicId: z.string().optional() });
@@ -75,7 +81,7 @@ const AiTestBody = z.object({ target: z.enum(['text', 'image']), patch: AiSettin
 
 /** 组装 HTTP 应用；依赖由调用方注入，便于测试。 */
 export function createApp({ services, clock, frontendUrl, webRoot }: AppDeps) {
-  const { learning, topicPlanning, knowledge, placement, preferences, asking, illustrations } = services;
+  const { learning, topicPlanning, knowledge, domains, placement, preferences, asking, illustrations } = services;
   const app = new Hono();
 
   // 只监听本机仍会收到恶意网页的请求；同时限制 Host、来源和浏览器跨站访问。
@@ -201,6 +207,14 @@ export function createApp({ services, clock, frontendUrl, webRoot }: AppDeps) {
   app.post('/api/relearn', async (c) => c.json(knowledge.relearnPoints((await body(c, RelearnBody)).knowledgePointIds, clock())));
   app.post('/api/existing-knowledge', async (c) => c.json(knowledge.addExistingKnowledge((await body(c, ExistingBody)).text, clock()), 201));
   app.delete('/api/existing-knowledge/:id', (c) => c.json(knowledge.removeExistingKnowledge(c.req.param('id'))));
+
+  // ---------- 领域树 ----------
+
+  app.post('/api/domains', async (c) => c.json(domains.create(await body(c, DomainBody), clock()), 201));
+  app.patch('/api/domains/:id', async (c) => c.json(domains.rename(c.req.param('id'), (await body(c, DomainPatch)).name)));
+  app.delete('/api/domains/:id', (c) => c.json(domains.remove(c.req.param('id'))));
+  app.post('/api/domains/classify', (c) => c.json(domains.retryClassification(clock())));
+  app.post('/api/domain-assignments', async (c) => c.json(domains.assign((await body(c, AssignmentBody)).assignments)));
 
   // ---------- 速查表与导出 ----------
 

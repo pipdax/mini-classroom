@@ -181,7 +181,7 @@ export const attempts = sqliteTable('attempts', {
 /** 后台任务：持久保存，服务重启后接着执行 */
 export const jobs = sqliteTable('jobs', {
   id: integer('id').primaryKey({ autoIncrement: true }),
-  type: text('type', { enum: ['generate_graph', 'fill_pool', 'prepare_placement', 'decompose', 'generate_cheatsheet', 'generate_illustration'] }).notNull(),
+  type: text('type', { enum: ['generate_graph', 'fill_pool', 'prepare_placement', 'decompose', 'generate_cheatsheet', 'generate_illustration', 'classify_domains'] }).notNull(),
   payload: text('payload', { mode: 'json' }).notNull(),
   status: text('status', { enum: ['pending', 'running', 'done', 'failed'] }).notNull().default('pending'),
   tries: integer('tries').notNull().default(0),

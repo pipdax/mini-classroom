@@ -1,5 +1,6 @@
 import { createAiSource } from '../ai-settings';
 import { createHandlers } from '../jobs/handlers';
+import { pendingClassification, requestClassification } from '../jobs/classify-domains';
 import { enqueue } from '../jobs/queue';
 import { createWorker } from '../jobs/worker';
 import { settingsSource } from '../settings';
@@ -55,7 +56,11 @@ export async function startRuntime(options: RuntimeOptions) {
     throw error;
   }
   const { server, port } = listening;
-  const refreshPool = () => enqueue(db, 'fill_pool', {}, clock(), { dedupe: true });
+  // 每小时补池；还有未归类的内容时（含升级后首次启动的补归类、上次失败的）顺带重新归类
+  const refreshPool = () => {
+    enqueue(db, 'fill_pool', {}, clock(), { dedupe: true });
+    if (pendingClassification(db).length > 0) requestClassification(db, clock());
+  };
   refreshPool();
   worker.start();
   const refreshTimer = setInterval(refreshPool, 3600 * 1000);

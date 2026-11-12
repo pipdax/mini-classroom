@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GradeSchema, GraphSchema, type IllustrationRequest, McqSchema, ShortAnswerSchema, figureProblem, lessonSchema } from '../../src/shared/content';
+import { GradeSchema, GraphSchema, type IllustrationRequest, McqSchema, ShortAnswerSchema, domainClassificationSchema, figureProblem, lessonSchema } from '../../src/shared/content';
 import { ILLUSTRATION, LESSON_DIAGRAM, MCQ } from '../fixtures/fake-model';
 
 const points = (n: number) =>
@@ -160,5 +160,31 @@ describe('讲解配图校验：每节 1~2 张图，插画的引用与描述一�
     const lesson = { explanation: `开场\n${LESSON_DIAGRAM}`, check: MCQ, estSeconds: 120 };
     expect(lessonSchema('explain_steps', 'mcq').safeParse({ ...lesson, steps: ['一', '二'] }).success).toBe(false);
     expect(lessonSchema('explain_steps', 'mcq').safeParse({ ...lesson, steps: ['一', '二', '三'] }).success).toBe(true);
+  });
+});
+
+describe('领域归类的结构', () => {
+  const schema = domainClassificationSchema(['i1', 'i2'], ['d1']);
+  const valid = {
+    newDomains: [{ ref: 'n1', parent: 'd1', names: ['甲', '乙', '丙'] }],
+    assignments: [
+      { item: 'i1', domain: 'd1' },
+      { item: 'i2', domain: 'n1' },
+    ],
+  };
+
+  it('引用已有领域或本次新领域、每项都有归属时合法', () => {
+    expect(schema.safeParse(valid).success).toBe(true);
+  });
+
+  it('漏掉任何一项内容都不合法（模型会重试）', () => {
+    expect(schema.safeParse({ ...valid, assignments: valid.assignments.slice(0, 1) }).success).toBe(false);
+  });
+
+  it('引用不存在的领域、新领域编号与已有领域相同、新领域没有名字都不合法', () => {
+    expect(schema.safeParse({ ...valid, assignments: [{ item: 'i1', domain: 'd9' }, valid.assignments[1]] }).success).toBe(false);
+    expect(schema.safeParse({ ...valid, newDomains: [{ ref: 'n1', parent: 'x', names: ['甲'] }] }).success).toBe(false);
+    expect(schema.safeParse({ ...valid, newDomains: [{ ref: 'd1', parent: null, names: ['甲'] }] }).success).toBe(false);
+    expect(schema.safeParse({ ...valid, newDomains: [{ ref: 'n1', parent: null, names: [' '] }] }).success).toBe(false);
   });
 });

@@ -5,9 +5,11 @@ import {
   type AppealVerdict,
   AppealVerdictSchema,
   CheatsheetSchema,
+  domainClassificationSchema,
   type ConnectionGrade,
   ConnectionGradeSchema,
   type Decomposition,
+  type DomainClassification,
   DecompositionSchema,
   type Grade,
   GradeSchema,
@@ -498,4 +500,51 @@ ${hint ? `\n学习者希望这次整理侧重：\n<hint>\n${hint}\n</hint>\n在�
 - reason：一句话说明从哪个提问看出不了解。`,
   });
   return knowledgePoints;
+}
+
+/** 领域归类的输入：当前领域树（已带编号）和待归类内容（已带编号） */
+export interface ClassificationInput {
+  domains: { ref: string; parentRef: string | null; name: string }[];
+  items: { ref: string; title: string; summary: string | null; topicTitle: string | null; existing: boolean }[];
+}
+
+const CLASSIFIER_SYSTEM = `你负责维护学习者的“领域树”：一棵跨学习主题的知识分类树。顶层是大的知识领域，往下逐级细分。
+领域按知识本身的性质划分，不按学习主题划分。一律使用简体中文，技术名词保持原文。`;
+
+/** 把知识点和已有知识归入领域树，必要时新建领域并给出 3 个候选名 */
+export function classifyDomains(model: StructuredModel, input: ClassificationInput): Promise<DomainClassification> {
+  // 缩进表示上下级；父领域不在列表里的当作顶层
+  const refs = new Set(input.domains.map((d) => d.ref));
+  const isTop = (d: ClassificationInput['domains'][number]) => d.parentRef === null || !refs.has(d.parentRef);
+  const lines = (d: ClassificationInput['domains'][number], indent: string): string[] => [
+    `${indent}- ${d.ref}：${d.name}`,
+    ...input.domains.filter((c) => c.parentRef === d.ref).flatMap((c) => lines(c, `${indent}  `)),
+  ];
+  const tree = input.domains.filter(isTop).flatMap((d) => lines(d, ''));
+  const items = input.items.map((item) => {
+    const detail = item.existing ? '（学习者已经会的知识）' : item.summary ? ` —— ${item.summary}` : '';
+    return `- ${item.ref}：${item.title}${detail}${item.topicTitle ? `（学习主题：${item.topicTitle}）` : ''}`;
+  });
+  return model.generate({
+    name: 'domain_classification',
+    schema: domainClassificationSchema(
+      input.items.map((i) => i.ref),
+      input.domains.map((d) => d.ref),
+    ),
+    system: CLASSIFIER_SYSTEM,
+    prompt: `## 已有领域树（编号：名称，缩进表示上下级）
+${tree.length > 0 ? tree.join('\n') : '（还没有领域）'}
+
+## 待归类的内容
+${items.join('\n')}
+
+## 要求
+1. 为每一项内容给出所属领域（assignments：item 填内容编号，domain 填领域编号）。每项必须且只能归入一个领域，归到最具体的那一层。
+2. 优先放进已有领域。只有确实没有合适的已有领域时，才新建领域（newDomains）。
+3. 不得移动、合并、拆分或改名已有领域。已有领域太宽泛时，只能在它下面新建子领域来放新内容。
+4. 新领域的 parent 填已有领域编号、本次新领域编号，或 null（作为新的顶层领域）。新领域编号用 n1、n2……
+5. 领域树最深 5 层，通常 3 层就够：顶层是大领域，第二层是方向，第三层是具体方面。不要为一两项内容建很深的层级，也不要建只有一个子领域的空壳。
+6. 不同学习主题里的同类知识放进同一个领域；同一个学习主题的内容也可以分属不同领域。
+7. 每个新领域给出 3 个候选名称（names），按推荐程度排序。名称简短（2~8 个字为宜），是知识领域的名字，不是任务或问题。`,
+  });
 }

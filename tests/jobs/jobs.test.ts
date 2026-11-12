@@ -120,6 +120,7 @@ describe('后台任务：可续跑', () => {
       decompose: handler,
       generate_cheatsheet: handler,
       generate_illustration: handler,
+      classify_domains: handler,
     };
     enqueue(db, 'fill_pool', {}, now);
     enqueue(db, 'fill_pool', {}, now);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { StructuredModel, StructuredRequest } from '../../src/ai/gateway';
-import { generateGraph, generateLesson, generateReview, gradeOpenAnswer, preparePlacement } from '../../src/ai/generators';
+import { classifyDomains, generateGraph, generateLesson, generateReview, gradeOpenAnswer, preparePlacement } from '../../src/ai/generators';
 import { ILLUSTRATION_GUIDE } from '../../src/ai/illustration-style';
 import { diagramGuide, lessonFigureGuide } from '../../src/ai/writing-style';
 import { DEFAULT_CONTENT_GUIDANCE } from '../../src/shared/content-guidance';
@@ -127,5 +127,31 @@ describe('提示词', () => {
     await preparePlacement(model, { topicTitle: 'T', background: '', points, probeIds: ['p1', 'p2'] }, () => rolls.shift()!);
     expect(requests[0]!.prompt).toContain('p1：甲（正确选项放在 A，answerIndex 为 0）');
     expect(requests[0]!.prompt).toContain('p2：乙（正确选项放在 D，answerIndex 为 3）');
+  });
+
+  it('领域归类把整棵领域树按缩进写出（父领域丢失的当作顶层），内容带编号、概要和所属主题', async () => {
+    const { model, requests } = recorder();
+    await classifyDomains(model, {
+      domains: [
+        { ref: 'd1', parentRef: null, name: 'Web 与网络' },
+        { ref: 'd2', parentRef: 'd1', name: 'HTTP 协议' },
+        { ref: 'd3', parentRef: 'd2', name: '报文结构' },
+        { ref: 'd4', parentRef: 'gone', name: '孤儿领域' },
+      ],
+      items: [
+        { ref: 'i1', title: 'HTTPS 证书', summary: '能确认证书已签发', topicTitle: '上线网页', existing: false },
+        { ref: 'i2', title: '会写 HTML', summary: null, topicTitle: null, existing: true },
+      ],
+    });
+    const prompt = requests[0]!.prompt;
+    expect(prompt).toContain('- d1：Web 与网络\n  - d2：HTTP 协议\n    - d3：报文结构\n- d4：孤儿领域');
+    expect(prompt).toContain('- i1：HTTPS 证书 —— 能确认证书已签发（学习主题：上线网页）');
+    expect(prompt).toContain('- i2：会写 HTML（学习者已经会的知识）');
+  });
+
+  it('还没有领域时写明，让模型新建', async () => {
+    const { model, requests } = recorder();
+    await classifyDomains(model, { domains: [], items: [{ ref: 'i1', title: '甲', summary: '', topicTitle: 'T', existing: false }] });
+    expect(requests[0]!.prompt).toContain('（还没有领域）');
   });
 });

@@ -6,6 +6,7 @@ import { cognitiveEdge } from '../domain/edge';
 import { type Stage, UNLEARNED, hasLearned, isDue, needsDecomposition, relearn, retrievability, reviewCompleted, reviewDueAt } from '../domain/memory';
 import type { Settings } from '../settings';
 import type { CheatsheetScope } from '../jobs/handlers';
+import { requestClassification } from '../jobs/classify-domains';
 import { enqueue } from '../jobs/queue';
 import type { Db } from '../store/db';
 import { getTopic, loadExistingKnowledge, loadPoints, loadStates, saveState, wasDecomposed } from '../store/repo';
@@ -92,6 +93,7 @@ export function createKnowledge({ db, settings }: KnowledgeDeps) {
             due: !p.excluded && isDue(state, now, intensity),
             retrievability: state.card ? retrievability(state.card, now) : null,
             domainId: p.domainId,
+            domainLocked: p.domainLocked,
             prerequisiteIds: p.prerequisiteIds,
             confusableIds: p.confusableIds,
             partOfIds: p.partOfIds,
@@ -280,6 +282,7 @@ export function createKnowledge({ db, settings }: KnowledgeDeps) {
   function addExistingKnowledge(text: string, now: Date) {
     const id = randomUUID();
     db.insert(existingKnowledge).values({ id, topicId: null, text, createdAt: now }).run();
+    requestClassification(db, now);
     return { id, text };
   }
 

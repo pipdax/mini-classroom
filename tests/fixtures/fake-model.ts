@@ -73,6 +73,9 @@ export const ILLUSTRATION: IllustrationRequest = {
   prompt: '为刚接触 TypeScript 的学习者解释 unknown：先检查类型，再安全使用。用二维教学图组合整体关系、判断流程和操作对照。上方展示 unknown 可能包含字符串或数字，蓝色表示字符串，橙色表示数字；中部用 typeof 检查连接两个分支；下方分别展示收窄后可用的 toUpperCase() 和 toFixed(2)。准确标注“未知类型”“字符串”“数字”“类型检查”“字符串分支”“数字分支”“检查后才能使用对应方法”，同类对象保持同色，按从上到下的顺序阅读。',
 };
 
+/** 没有领域时，假模型新建的顶层领域的 3 个候选名 */
+export const FAKE_DOMAIN_NAMES = ['类型系统', 'TypeScript 类型', '静态类型'] as const;
+
 /** 作答中含有这个标记时，假模型判为正确（联结练习判为成立） */
 export const CORRECT_MARK = '[对]';
 /** 申诉理由中含有这些标记时，假模型分别判为"答案也成立""题目作废" */
@@ -103,6 +106,15 @@ export function createFakeModel(options: FakeModelOptions = {}) {
     switch (name) {
       case 'knowledge_graph':
         return [GRAPH];
+      case 'domain_classification': {
+        // 有已有领域时全部放进第一个；没有时新建一个顶层领域
+        const itemRefs = [...prompt.matchAll(/^- (i\d+)：/gm)].map((m) => m[1]!);
+        const hasDomain = /^- d1：/m.test(prompt);
+        return [{
+          newDomains: hasDomain ? [] : [{ ref: 'n1', parent: null, names: [...FAKE_DOMAIN_NAMES] }],
+          assignments: itemRefs.map((item) => ({ item, domain: hasDomain ? 'd1' : 'n1' })),
+        }];
+      }
       case 'topic_clarification': {
         const corrected = prompt.includes('不做报表，我想采集公开网页数据');
         const ready = corrected || prompt.includes('希望用 Python 独立整理销售报表');

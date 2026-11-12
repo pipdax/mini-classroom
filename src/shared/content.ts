@@ -270,6 +270,27 @@ export function placementSchema(probeIds: string[]) {
 
 export type PlacementPlan = z.infer<ReturnType<typeof placementSchema>>;
 
+/**
+ * 领域归类：模型只引用编号。itemRefs 是待归类内容（i1…），domainRefs 是已有领域（d1…），
+ * 新领域由模型自己编号（n1…）。每项内容都要有归属，引用必须能找到。
+ */
+export function domainClassificationSchema(itemRefs: string[], domainRefs: string[]) {
+  return z
+    .object({
+      newDomains: z.array(z.object({ ref: z.string(), parent: z.string().nullable(), names: z.array(z.string()) })),
+      assignments: z.array(z.object({ item: z.string(), domain: z.string() })),
+    })
+    .refine((c) => c.newDomains.every((d) => !domainRefs.includes(d.ref)), '新领域的编号不能与已有领域相同')
+    .refine((c) => {
+      const known = new Set([...domainRefs, ...c.newDomains.map((d) => d.ref)]);
+      return c.newDomains.every((d) => d.parent === null || known.has(d.parent)) && c.assignments.every((a) => known.has(a.domain));
+    }, '只能引用已有领域或本次新建的领域')
+    .refine((c) => c.newDomains.every((d) => d.names.some((n) => n.trim())), '每个新领域都要有候选名称')
+    .refine((c) => itemRefs.every((ref) => c.assignments.some((a) => a.item === ref)), '每项内容都要给出归属');
+}
+
+export type DomainClassification = z.infer<ReturnType<typeof domainClassificationSchema>>;
+
 /** 学习时提问的回答 */
 export const AnswerSchema = z.object({ answer: z.string() });
 

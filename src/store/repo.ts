@@ -81,6 +81,8 @@ export interface PointInfo extends GraphPoint {
   origin: 'graph' | 'decomposed' | 'asked';
   /** 领域归属，为空表示未归类 */
   domainId: string | null;
+  /** 用户同意、改选或亲自指定过的归属，AI 不再改动 */
+  domainLocked: boolean;
 }
 
 /**
@@ -107,6 +109,7 @@ export function loadPoints(db: Executor): PointInfo[] {
     decomposed: point.origin === 'decomposed',
     origin: point.origin,
     domainId: point.domainId,
+    domainLocked: point.domainLocked,
     title: point.title,
     summary: point.summary,
     prerequisiteIds: allRelations.filter((r) => r.type === 'prerequisite' && r.toId === point.id).map((r) => r.fromId),

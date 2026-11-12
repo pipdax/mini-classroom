@@ -8,7 +8,8 @@ import { readAiSettings } from '../../src/ai-settings';
 import { type Runtime, startRuntime } from '../../src/server/runtime';
 import { readUserSettings } from '../../src/settings';
 import { openDb } from '../../src/store/db';
-import { topicDrafts } from '../../src/store/schema';
+import { eq } from 'drizzle-orm';
+import { existingKnowledge, jobs, topicDrafts } from '../../src/store/schema';
 
 const directories: string[] = [];
 const runtimes: Runtime[] = [];
@@ -130,6 +131,18 @@ describe('安装版的独立本机服务', () => {
     runtimes.push(restarted);
     const response = await (await fetch(`${restarted.url}/api/settings`)).json() as { settings: { sessionMinutes: number } };
     expect(response.settings.sessionMinutes).toBe(17);
+  });
+
+  it('启动时还有未归类的内容（如升级前的数据）就排队补归类，没有就不排', async () => {
+    const { runtime, options } = await setup();
+    const classifyJobs = (db: Runtime['db']) => db.select().from(jobs).where(eq(jobs.type, 'classify_domains')).all();
+    expect(classifyJobs(runtime.db)).toEqual([]);
+    // 模拟升级前留下的数据：直接写入、没有经过会触发归类的业务入口
+    runtime.db.insert(existingKnowledge).values({ id: 'legacy', topicId: null, text: '会写 HTML', createdAt: new Date() }).run();
+    await runtime.stop();
+    const restarted = await startRuntime(options);
+    runtimes.push(restarted);
+    expect(classifyJobs(restarted.db)).toHaveLength(1);
   });
 
   it('浏览器断开请求后，停止服务仍等待已开始的模型回复落库', async () => {

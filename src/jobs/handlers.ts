@@ -20,6 +20,7 @@ import {
   wasDecomposed,
 } from '../store/repo';
 import { attempts, cheatsheets, connections, existingKnowledge, illustrations, items, placements, topics } from '../store/schema';
+import { classifyPending, requestClassification } from './classify-domains';
 import { fillPool } from './fill-pool';
 import { contextOf } from './generate-item';
 import { enqueue } from './queue';
@@ -79,6 +80,7 @@ export function createHandlers(deps: HandlerDeps): JobHandlers {
         try {
           const graph = await generateGraph(model, topic.title, topic.learningBrief);
           saveGraph(db, topicId, graph, clock());
+          requestClassification(db, clock());
         } catch (error) {
           // 结构始终不合法时重试也没意义，直接判定失败；网络等错误交给队列重试
           if (error instanceof AiOutputError) {
@@ -127,6 +129,7 @@ export function createHandlers(deps: HandlerDeps): JobHandlers {
               .where(eq(placements.topicId, topicId))
               .run();
             tx.update(topics).set({ placementStatus: 'testing' }).where(eq(topics.id, topicId)).run();
+            if (plan.existingKnowledge.length > 0) requestClassification(tx, now);
           });
         } catch (error) {
           if (error instanceof AiOutputError) {
@@ -157,6 +160,7 @@ export function createHandlers(deps: HandlerDeps): JobHandlers {
           });
           if (loadPoints(db).find((p) => p.id === knowledgePointId)?.excluded) return;
           addPoints(db, point, result.knowledgePoints.map((k) => ({ ...k, prerequisite: true })), 'decomposed', clock());
+          requestClassification(db, clock());
         } catch (error) {
           // 结构始终不合法：放弃拆解，知识点照常按原方式教
           if (!(error instanceof AiOutputError)) throw error;
@@ -182,6 +186,12 @@ export function createHandlers(deps: HandlerDeps): JobHandlers {
       },
       onGiveUp(payload) {
         db.update(cheatsheets).set({ status: 'failed' }).where(eq(cheatsheets.id, (payload as CheatsheetPayload).cheatsheetId)).run();
+      },
+    },
+
+    classify_domains: {
+      async run() {
+        await classifyPending({ db, model, clock });
       },
     },
 

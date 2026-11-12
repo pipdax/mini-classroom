@@ -76,9 +76,9 @@ describe('认知地图', () => {
     expect(union.retrievability).toBeLessThanOrEqual(1);
     // 没有复习卡片的（理解阶段、未学）没有这个值
     expect(byTitle('unknown 类型收窄').retrievability).toBeNull();
-    // 还没有领域树时，全部未归类
-    expect(map.domains).toEqual([]);
-    expect(map.points.every((p: any) => p.domainId === null)).toBe(true);
+    // 图谱生成后自动归类：每个知识点都归入领域树里的某个领域
+    const domainIds = new Set(map.domains.map((d: any) => d.id));
+    expect(map.points.every((p: any) => domainIds.has(p.domainId))).toBe(true);
   });
 
   it('领域按形成先后返回，知识点和已有知识带各自的领域归属', async () => {
@@ -91,9 +91,11 @@ describe('认知地图', () => {
     const union = harness.byTitle('联合类型');
     db.update(knowledgePoints).set({ domainId: 'child', domainLocked: true }).where(eq(knowledgePoints.id, union.id)).run();
     const map = (await harness.call('GET', '/api/map')).body;
-    expect(map.domains.map((d: any) => [d.id, d.parentId, d.name])).toEqual([['top', null, '编程语言'], ['child', 'top', '类型系统']]);
-    expect(map.domains[0].candidates).toEqual(['编程语言', '语言', '程序设计']);
-    expect(map.points.find((p: any) => p.id === union.id).domainId).toBe('child');
+    // 只看这里插入的两个（图谱生成后自动归类时还建了一个更早的领域）
+    const inserted = map.domains.filter((d: any) => d.id === 'top' || d.id === 'child');
+    expect(inserted.map((d: any) => [d.id, d.parentId, d.name])).toEqual([['top', null, '编程语言'], ['child', 'top', '类型系统']]);
+    expect(inserted[0].candidates).toEqual(['编程语言', '语言', '程序设计']);
+    expect(map.points.find((p: any) => p.id === union.id)).toMatchObject({ domainId: 'child', domainLocked: true });
   });
 
   it('知识点不存在时返回 404', async () => {

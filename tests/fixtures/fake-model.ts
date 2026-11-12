@@ -75,6 +75,9 @@ export const ILLUSTRATION: IllustrationRequest = {
 
 /** 没有领域时，假模型新建的顶层领域的 3 个候选名 */
 export const FAKE_DOMAIN_NAMES = ['类型系统', 'TypeScript 类型', '静态类型'] as const;
+/** 商量归属的问答里含有这个标记时，假模型在第一个已有领域下新建子领域（候选名如下）来放 */
+export const SUBDOMAIN_MARK = '[建子领域]';
+export const FAKE_SUBDOMAIN_NAMES = ['类型收窄', '类型守卫', '收窄技巧'] as const;
 
 /** 作答中含有这个标记时，假模型判为正确（联结练习判为成立） */
 export const CORRECT_MARK = '[对]';
@@ -107,9 +110,15 @@ export function createFakeModel(options: FakeModelOptions = {}) {
       case 'knowledge_graph':
         return [GRAPH];
       case 'domain_classification': {
-        // 有已有领域时全部放进第一个；没有时新建一个顶层领域
+        // 有已有领域时全部放进第一个（商量时要求建子领域的，建在第一个下面）；没有时新建一个顶层领域
         const itemRefs = [...prompt.matchAll(/^- (i\d+)：/gm)].map((m) => m[1]!);
         const hasDomain = /^- d1：/m.test(prompt);
+        if (hasDomain && prompt.includes(SUBDOMAIN_MARK)) {
+          return [{
+            newDomains: [{ ref: 'n1', parent: 'd1', names: [...FAKE_SUBDOMAIN_NAMES] }],
+            assignments: itemRefs.map((item) => ({ item, domain: 'n1' })),
+          }];
+        }
         return [{
           newDomains: hasDomain ? [] : [{ ref: 'n1', parent: null, names: [...FAKE_DOMAIN_NAMES] }],
           assignments: itemRefs.map((item) => ({ item, domain: hasDomain ? 'd1' : 'n1' })),

@@ -55,6 +55,18 @@ export function domainDepth(domains: DomainNode[], id: string): number {
   return depth;
 }
 
+/** 从顶层到这个领域的名称路径；父领域丢失时从能找到的最上层开始 */
+export function domainPathNames(domains: DomainNode[], id: string): string[] {
+  const byId = new Map(domains.map((d) => [d.id, d]));
+  const names: string[] = [];
+  const seen = new Set<string>();
+  for (let node = byId.get(id); node && !seen.has(node.id); node = node.parentId ? byId.get(node.parentId) : undefined) {
+    seen.add(node.id);
+    names.unshift(node.name);
+  }
+  return names;
+}
+
 /**
  * 把模型的方案整理成写入计划。
  *

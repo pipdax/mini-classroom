@@ -2,12 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { asc, desc, eq, sql } from 'drizzle-orm';
 import type { StructuredModel } from '../ai/gateway';
 import { type AskContext, answerQuestion, suggestKnowledge } from '../ai/generators';
+import { domainPathNames } from '../domain/classification';
 import { requestClassification } from '../jobs/classify-domains';
 import { enqueue } from '../jobs/queue';
 import type { LessonContent, Question } from '../shared/content';
 import type { Db } from '../store/db';
 import { addPoints, getItems, loadPoints } from '../store/repo';
-import { askThreads, asks, attempts, items, sessionItems } from '../store/schema';
+import { askThreads, asks, attempts, domains, items, knowledgePoints, sessionItems } from '../store/schema';
 import { LearningError, questionOf } from './views';
 
 export interface AskingDeps {
@@ -46,13 +47,18 @@ export function createAsking({ db, model }: AskingDeps) {
     return threads.map((t) => ({ ...t, asks: asksOf(t.id) }));
   }
 
-  /** 在会话里提问并得到回答；itemId 为学习页正在学的那一项，pointId 为正在看的知识点，quote 为选中的内容 */
-  async function ask(input: { threadId: string; itemId?: string; pointId?: string; quote?: string; question: string }, now: Date) {
+  /**
+   * 在会话里提问并得到回答；itemId 为学习页正在学的那一项，pointId 为正在看的知识点，quote 为选中的内容。
+   * aboutDomain 表示在商量这个知识点的领域归属：回答时带上领域树和它现在的归属。
+   */
+  async function ask(input: { threadId: string; itemId?: string; pointId?: string; quote?: string; question: string; aboutDomain?: boolean }, now: Date) {
     const thread = requireThread(input.threadId);
     const item = input.itemId && thread.sessionId ? requireSessionItem(thread.sessionId, input.itemId) : null;
     const pointId = item?.knowledgePointId ?? input.pointId ?? thread.knowledgePointId;
     const history = asksOf(thread.id).slice(-HISTORY_TURNS);
-    const answer = await answerQuestion(model, item ? itemContext(item) : pointId ? pointContext(pointId) : null, {
+    const ctx = item ? itemContext(item) : pointId ? pointContext(pointId) : null;
+    if (ctx && pointId && input.aboutDomain) ctx.domains = domainContext(pointId);
+    const answer = await answerQuestion(model, ctx, {
       question: input.question,
       quote: input.quote,
       history: history.map((a) => ({ question: a.quote ? `关于「${a.quote}」：${a.question}` : a.question, answer: a.answer })),
@@ -165,6 +171,17 @@ export function createAsking({ db, model }: AskingDeps) {
       explanation: (lesson?.content as LessonContent | undefined)?.explanation ?? null,
       questionText: null,
       answered: true,
+    };
+  }
+
+  /** 商量归属用的领域信息：整棵领域树和这个知识点现在的路径 */
+  function domainContext(pointId: string): AskContext['domains'] {
+    const tree = db.select().from(domains).orderBy(asc(domains.createdAt), asc(domains.id)).all();
+    const point = db.select().from(knowledgePoints).where(eq(knowledgePoints.id, pointId)).get();
+    return {
+      tree: tree.map((d) => ({ key: d.id, parentKey: d.parentId, name: d.name })),
+      currentPath: point?.domainId ? domainPathNames(tree, point.domainId) : [],
+      locked: point?.domainLocked ?? false,
     };
   }
 

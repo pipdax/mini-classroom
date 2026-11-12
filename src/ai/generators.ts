@@ -440,6 +440,8 @@ export interface AskContext {
   questionText: string | null;
   /** 小题是否已经作答：作答前不直接给出答案 */
   answered: boolean;
+  /** 和 AI 商量知识点归属时带上：领域树和这个知识点现在的归属 */
+  domains?: { tree: TreeNode[]; currentPath: string[]; locked: boolean } | null;
 }
 
 /** 回答学习时的提问：结合正在学的内容，简明作答；小题作答前只引导、不给答案 */
@@ -452,7 +454,7 @@ export async function answerQuestion(
     ? `学习者正在学：
 学习主题：${ctx.topicTitle}
 知识点：${ctx.title}（${ctx.summary}）
-${ctx.explanation ? `正在读的讲解：\n${ctx.explanation.slice(0, 2500)}\n` : ''}${ctx.questionText ? `当前小题（${ctx.answered ? '已作答' : '还没作答'}）：\n${ctx.questionText.slice(0, 1500)}\n` : ''}`
+${ctx.explanation ? `正在读的讲解：\n${ctx.explanation.slice(0, 2500)}\n` : ''}${ctx.questionText ? `当前小题（${ctx.answered ? '已作答' : '还没作答'}）：\n${ctx.questionText.slice(0, 1500)}\n` : ''}${ctx.domains ? domainNote(ctx.domains) : ''}`
     : '学习者在学习过程中提问。';
   const { answer } = await model.generate({
     name: 'answer',
@@ -502,10 +504,41 @@ ${hint ? `\n学习者希望这次整理侧重：\n<hint>\n${hint}\n</hint>\n在�
   return knowledgePoints;
 }
 
+/** 领域树里的一个节点：key 是在提示词里显示的标识，parentKey 指向上级 */
+export interface TreeNode {
+  key: string;
+  parentKey: string | null;
+  name: string;
+}
+
+/** 把领域树画成缩进列表；父领域不在列表里的当作顶层 */
+function treeLines(nodes: TreeNode[], label: (n: TreeNode) => string): string[] {
+  const keys = new Set(nodes.map((n) => n.key));
+  const lines = (n: TreeNode, indent: string): string[] => [
+    `${indent}- ${label(n)}`,
+    ...nodes.filter((c) => c.parentKey === n.key).flatMap((c) => lines(c, `${indent}  `)),
+  ];
+  return nodes.filter((n) => n.parentKey === null || !keys.has(n.parentKey)).flatMap((n) => lines(n, ''));
+}
+
+/** 商量归属时给回答模型看的领域信息 */
+function domainNote(d: NonNullable<AskContext['domains']>): string {
+  const tree = treeLines(d.tree, (n) => n.name);
+  const where = d.currentPath.length > 0 ? `${d.currentPath.join(' / ')}（${d.locked ? '学习者已确认' : 'AI 自动归类，学习者还没确认'}）` : '还没有归类';
+  return `学习者正在和你商量这个知识点该归到领域树的哪里。领域树是跨学习主题的知识分类，按知识本身的性质划分，最深 5 层。
+当前领域树：
+${tree.length > 0 ? tree.join('\n') : '（还没有领域）'}
+这个知识点现在归在：${where}
+商量时可以建议放进已有领域，或在某个已有领域下（或顶层）新建领域；不能移动、合并或改名已有领域。
+`;
+}
+
 /** 领域归类的输入：当前领域树（已带编号）和待归类内容（已带编号） */
 export interface ClassificationInput {
   domains: { ref: string; parentRef: string | null; name: string }[];
   items: { ref: string; title: string; summary: string | null; topicTitle: string | null; existing: boolean }[];
+  /** 学习者就这些内容的归属和 AI 商量过的问答；有时以商量的结论为准 */
+  discussion?: { question: string; answer: string }[];
 }
 
 const CLASSIFIER_SYSTEM = `你负责维护学习者的“领域树”：一棵跨学习主题的知识分类树。顶层是大的知识领域，往下逐级细分。
@@ -513,18 +546,19 @@ const CLASSIFIER_SYSTEM = `你负责维护学习者的“领域树”：一棵�
 
 /** 把知识点和已有知识归入领域树，必要时新建领域并给出 3 个候选名 */
 export function classifyDomains(model: StructuredModel, input: ClassificationInput): Promise<DomainClassification> {
-  // 缩进表示上下级；父领域不在列表里的当作顶层
-  const refs = new Set(input.domains.map((d) => d.ref));
-  const isTop = (d: ClassificationInput['domains'][number]) => d.parentRef === null || !refs.has(d.parentRef);
-  const lines = (d: ClassificationInput['domains'][number], indent: string): string[] => [
-    `${indent}- ${d.ref}：${d.name}`,
-    ...input.domains.filter((c) => c.parentRef === d.ref).flatMap((c) => lines(c, `${indent}  `)),
-  ];
-  const tree = input.domains.filter(isTop).flatMap((d) => lines(d, ''));
+  const tree = treeLines(
+    input.domains.map((d) => ({ key: d.ref, parentKey: d.parentRef, name: d.name })),
+    (n) => `${n.key}：${n.name}`,
+  );
   const items = input.items.map((item) => {
     const detail = item.existing ? '（学习者已经会的知识）' : item.summary ? ` —— ${item.summary}` : '';
     return `- ${item.ref}：${item.title}${detail}${item.topicTitle ? `（学习主题：${item.topicTitle}）` : ''}`;
   });
+  const discussion = input.discussion?.length
+    ? `\n## 学习者和 AI 就归属商量过（以商量得出的结论为准，学习者明确表达的意见优先）
+${input.discussion.map((a, i) => `${i + 1}. 问：${a.question}\n   答：${a.answer.slice(0, 800)}`).join('\n')}
+`
+    : '';
   return model.generate({
     name: 'domain_classification',
     schema: domainClassificationSchema(
@@ -537,7 +571,7 @@ ${tree.length > 0 ? tree.join('\n') : '（还没有领域）'}
 
 ## 待归类的内容
 ${items.join('\n')}
-
+${discussion}
 ## 要求
 1. 为每一项内容给出所属领域（assignments：item 填内容编号，domain 填领域编号）。每项必须且只能归入一个领域，归到最具体的那一层。
 2. 优先放进已有领域。只有确实没有合适的已有领域时，才新建领域（newDomains）。

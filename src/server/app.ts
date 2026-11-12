@@ -51,6 +51,7 @@ const AskBody = z.object({
   pointId: z.string().optional(),
   quote: z.string().trim().max(2000, '引用的内容不超过 2000 字').optional(),
   question: z.string().trim().min(1, '请输入问题').max(1000, '问题不超过 1000 字'),
+  aboutDomain: z.boolean().optional(),
 });
 const SuggestBody = z.object({ hint: z.string().trim().max(100, '附加说明不超过 100 字').optional() });
 const AcceptBody = z.object({
@@ -69,6 +70,12 @@ const DomainBody = z.object({ name: DomainName, parentId: z.string().nullable() 
 const DomainPatch = z.object({ name: DomainName });
 const AssignmentBody = z.object({
   assignments: z.array(z.object({ kind: z.enum(['point', 'existing']), id: z.string(), domainId: z.string() })).min(1, '请至少选一项'),
+});
+const AdviceBody = z.object({ pointId: z.string(), threadId: z.string() });
+const AdoptBody = z.object({
+  pointId: z.string(),
+  domainId: z.string().nullable(),
+  create: z.array(z.object({ name: DomainName, candidates: z.array(DomainName).max(3) })).max(5),
 });
 const CheatsheetBody = z.object({ topicIds: z.array(z.string()).min(1, '请选择至少一个学习主题'), stages: z.array(z.enum(STAGES)).optional() });
 const ExportBody = z.object({ topicIds: z.array(z.string()).min(1, '请选择至少一个学习主题'), records: z.boolean(), cheatsheetId: z.string().optional() });
@@ -215,6 +222,9 @@ export function createApp({ services, clock, frontendUrl, webRoot }: AppDeps) {
   app.delete('/api/domains/:id', (c) => c.json(domains.remove(c.req.param('id'))));
   app.post('/api/domains/classify', (c) => c.json(domains.retryClassification(clock())));
   app.post('/api/domain-assignments', async (c) => c.json(domains.assign((await body(c, AssignmentBody)).assignments)));
+  app.get('/api/sessions/:id/domain-review', (c) => c.json(domains.sessionReview(c.req.param('id'))));
+  app.post('/api/domain-advice', async (c) => c.json(await domains.advise(await body(c, AdviceBody))));
+  app.post('/api/domain-advice/adopt', async (c) => c.json(domains.adopt(await body(c, AdoptBody), clock())));
 
   // ---------- 速查表与导出 ----------
 

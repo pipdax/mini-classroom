@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { type AskSuggestions, type AskThread, api } from '../api';
+import { type AskSuggestions, type AskThread, type DomainAdvice, api } from '../api';
 import { formatTime } from '../labels';
 import { Icon } from './Icon';
 import { RichMarkdown } from '../RichMarkdown';
@@ -19,17 +19,22 @@ interface AskPanelProps {
   itemId?: string | null;
   /** 正在学或正在看的知识点名称，用在提示语里 */
   contextTitle: string;
+  /**
+   * 商量这个知识点的领域归属：从新会话开始，提问框预置 question，回答时带上领域树；
+   * 会话下方由“请 AI 给出归属”代替“加入认知地图”，点“采用”后归属生效并锁定。
+   */
+  domainTalk?: { pointId: string; question: string; onAdopted: () => void };
 }
 
 /**
  * 随时提问：按会话组织，可新建会话（之后不再带上之前的上下文），也可切回以前的会话。
  * 结合正在学的内容和选中的引用回答；可把会话里暴露的不了解的知识整理出来，逐个点选加入认知地图。
  */
-export const AskPanel = forwardRef<AskPanelHandle, AskPanelProps>(function AskPanel({ scope, itemId, contextTitle }, ref) {
+export const AskPanel = forwardRef<AskPanelHandle, AskPanelProps>(function AskPanel({ scope, itemId, contextTitle, domainTalk }, ref) {
   const [threads, setThreads] = useState<AskThread[]>([]);
   // null 表示新会话：第一次提问时才真正建出来
   const [currentId, setCurrentId] = useState<string | null>(null);
-  const [question, setQuestion] = useState('');
+  const [question, setQuestion] = useState(domainTalk?.question ?? '');
   const [quote, setQuote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -57,7 +62,8 @@ export const AskPanel = forwardRef<AskPanelHandle, AskPanelProps>(function AskPa
       (r) => {
         if (cancelled) return;
         setThreads(r.threads);
-        setCurrentId(r.threads[0]?.id ?? null);
+        // 商量归属从新会话开始，不和之前关于内容的提问混在一起
+        setCurrentId(domainTalk ? null : (r.threads[0]?.id ?? null));
       },
       () => undefined,
     );
@@ -83,7 +89,14 @@ export const AskPanel = forwardRef<AskPanelHandle, AskPanelProps>(function AskPa
         setThreads((prev) => [thread!, ...prev]);
         setCurrentId(thread.id);
       }
-      const row = await api.ask({ threadId: thread.id, question: text, itemId: itemId ?? undefined, pointId: scope.pointId, quote: quote ?? undefined });
+      const row = await api.ask({
+        threadId: thread.id,
+        question: text,
+        itemId: itemId ?? undefined,
+        pointId: scope.pointId,
+        quote: quote ?? undefined,
+        aboutDomain: domainTalk ? true : undefined,
+      });
       setThreads((prev) => prev.map((t) => (t.id === thread!.id ? { ...t, asks: [...t.asks, row] } : t)));
       setQuestion('');
       setQuote(null);
@@ -106,7 +119,7 @@ export const AskPanel = forwardRef<AskPanelHandle, AskPanelProps>(function AskPa
     <section className="panel ask-panel" aria-labelledby="ask-title">
       <header>
         <h2 id="ask-title">
-          随时提问
+          {domainTalk ? '商量归属' : '随时提问'}
           {current && <span className="meta">会话 {threads.length - threads.indexOf(current)}</span>}
         </h2>
         <div className="ask-tools">
@@ -118,7 +131,10 @@ export const AskPanel = forwardRef<AskPanelHandle, AskPanelProps>(function AskPa
       </header>
       {asks.length === 0 && !busy && (
         <p className="muted small" style={{ marginBottom: 10 }}>
-          {currentId === null ? '新会话。' : ''}读不懂、想追问，直接问；也可以在内容里选中一段文字来问。会结合「{contextTitle}」来答。
+          {currentId === null ? '新会话。' : ''}
+          {domainTalk
+            ? `说说你觉得「${contextTitle}」该放在哪，或问问 AI 为什么这样归。AI 会对照整棵领域树来答。`
+            : `读不懂、想追问，直接问；也可以在内容里选中一段文字来问。会结合「${contextTitle}」来答。`}
         </p>
       )}
       {(asks.length > 0 || busy) && (
@@ -157,7 +173,7 @@ export const AskPanel = forwardRef<AskPanelHandle, AskPanelProps>(function AskPa
         maxLength={1000}
         value={question}
         disabled={busy}
-        placeholder={quote ? '这段哪里不明白？' : '比如：这里为什么要先收窄类型？'}
+        placeholder={quote ? '这段哪里不明白？' : domainTalk ? '比如：它和哪个领域更像一类？' : '比如：这里为什么要先收窄类型？'}
         aria-label="提问"
         onChange={(e) => setQuestion(e.target.value)}
         onKeyDown={(e) => {
@@ -175,7 +191,11 @@ export const AskPanel = forwardRef<AskPanelHandle, AskPanelProps>(function AskPa
         <span className="muted small">Enter 发送 · Shift + Enter 换行</span>
       </div>
       {error && <p className="error-text small" style={{ marginTop: 6 }}>{error}</p>}
-      {current && asks.length > 0 && <AddToMap key={current.id} threadId={current.id} />}
+      {current && asks.length > 0 && !domainTalk && <AddToMap key={current.id} threadId={current.id} />}
+      {/* 会话继续后建议可能变了：以问答条数为 key，重新请 AI 给出 */}
+      {current && asks.length > 0 && domainTalk && (
+        <DomainAdviceBox key={`${current.id}-${asks.length}`} threadId={current.id} pointId={domainTalk.pointId} onAdopted={domainTalk.onAdopted} />
+      )}
     </section>
   );
 });
@@ -236,6 +256,66 @@ function HistoryButton(props: { threads: AskThread[]; currentId: string | null; 
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+/** 按商量的结果请 AI 给出归属路径，用户点“采用”后生效 */
+function DomainAdviceBox({ threadId, pointId, onAdopted }: { threadId: string; pointId: string; onAdopted: () => void }) {
+  const [advice, setAdvice] = useState<DomainAdvice | null>(null);
+  const [state, setState] = useState<'idle' | 'advising' | 'adopting'>('idle');
+  const [error, setError] = useState('');
+
+  async function advise() {
+    setState('advising');
+    setError('');
+    try {
+      setAdvice(await api.domainAdvice(pointId, threadId));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setState('idle');
+    }
+  }
+
+  async function adopt() {
+    if (!advice) return;
+    setState('adopting');
+    setError('');
+    try {
+      await api.adoptDomainAdvice(pointId, advice);
+      onAdopted();
+    } catch (e) {
+      setError((e as Error).message);
+      setState('idle');
+    }
+  }
+
+  return (
+    <div className="add-to-map">
+      {!advice && (
+        <button type="button" className="btn small" onClick={advise} disabled={state !== 'idle'}>
+          {state === 'advising' ? 'AI 正在给出归属…' : '按商量的结果给出归属'}
+        </button>
+      )}
+      {advice && (
+        <div className="domain-advice">
+          <span className="muted small">AI 建议放在</span>
+          <p className="domain-advice-path">{advice.path.join(' / ')}</p>
+          {advice.create.length > 0 && (
+            <p className="muted small">会新建领域：{advice.create.map((d) => d.name).join(' / ')}。之后可以在认知星图的领域详情里改选候选名。</p>
+          )}
+          <div className="actions-row" style={{ marginTop: 8 }}>
+            <button type="button" className="btn small primary" onClick={adopt} disabled={state !== 'idle'}>
+              {state === 'adopting' ? '采用中…' : '采用'}
+            </button>
+            <button type="button" className="btn small ghost" onClick={advise} disabled={state !== 'idle'}>
+              {state === 'advising' ? '重新给出中…' : '重新给出'}
+            </button>
+          </div>
+        </div>
+      )}
+      {error && <p className="error-text small">{error}</p>}
     </div>
   );
 }

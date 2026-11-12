@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { type FinishResult, type Session, type SessionItem, api } from '../api';
 import { AskPanel, type AskPanelHandle } from '../components/AskPanel';
+import { DomainReview } from '../components/DomainReview';
 import { SelectionToAsk } from '../components/SelectionToAsk';
 import { AnswerArea, type Draft, QuestionStem, canSubmit, initialDraft } from '../components/Questions';
 import { ERROR_LABEL, OPTION_LETTERS, PURPOSE_LABEL } from '../labels';
@@ -625,7 +626,7 @@ function ResultView(props: {
   );
 }
 
-/** 这一节完成：小结，以及到期时的主题回访 */
+/** 这一节完成：小结；右侧是本节新学知识点的领域归属确认，以及到期时的主题回访 */
 function FinishView(props: { result: FinishResult; session: Session; results: Record<string, Result>; onLeave: () => void }) {
   const { result, session, results, onLeave } = props;
   const graded = session.items.filter((i) => i.kind !== 'connection' && results[i.id] && !results[i.id]!.voided);
@@ -680,30 +681,33 @@ function FinishView(props: { result: FinishResult; session: Session; results: Re
           </a>
         </div>
       </section>
-      {result.revisit && !revisitDone && (
-        <aside className="span-4 panel" aria-labelledby="revisit-title">
-          <header>
-            <h2 id="revisit-title">暂停的主题，想恢复哪些？</h2>
-          </header>
-          <p className="muted" style={{ marginBottom: 8 }}>
-            选中的主题恢复新学；不选也没关系，过两周再问你。
-          </p>
-          {result.revisit.topics.map((t) => (
-            <label key={t.id} className="check">
-              <input type="checkbox" checked={picked.includes(t.id)} onChange={(e) => setPicked(e.target.checked ? [...picked, t.id] : picked.filter((id) => id !== t.id))} />
-              <span>{t.title}</span>
-            </label>
-          ))}
-          <div className="actions-row">
-            <button type="button" className="btn" disabled={picked.length === 0} onClick={() => answerRevisit(picked)}>
-              恢复选中的主题
-            </button>
-            <button type="button" className="btn ghost" onClick={() => answerRevisit([])}>
-              暂时都不
-            </button>
-          </div>
-        </aside>
-      )}
+      <aside className="span-4 stack finish-side">
+        <DomainReview sessionId={session.id} />
+        {result.revisit && !revisitDone && (
+          <section className="panel" aria-labelledby="revisit-title">
+            <header>
+              <h2 id="revisit-title">暂停的主题，想恢复哪些？</h2>
+            </header>
+            <p className="muted" style={{ marginBottom: 8 }}>
+              选中的主题恢复新学；不选也没关系，过两周再问你。
+            </p>
+            {result.revisit.topics.map((t) => (
+              <label key={t.id} className="check">
+                <input type="checkbox" checked={picked.includes(t.id)} onChange={(e) => setPicked(e.target.checked ? [...picked, t.id] : picked.filter((id) => id !== t.id))} />
+                <span>{t.title}</span>
+              </label>
+            ))}
+            <div className="actions-row">
+              <button type="button" className="btn" disabled={picked.length === 0} onClick={() => answerRevisit(picked)}>
+                恢复选中的主题
+              </button>
+              <button type="button" className="btn ghost" onClick={() => answerRevisit([])}>
+                暂时都不
+              </button>
+            </div>
+          </section>
+        )}
+      </aside>
     </div>
   );
 }

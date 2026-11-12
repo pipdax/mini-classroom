@@ -1,21 +1,14 @@
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { type CognitiveMap, type MapDomain, type MapPoint, api } from '../api';
-import { MAX_DOMAIN_DEPTH } from '../../domain/classification';
+import { MAX_DOMAIN_DEPTH, domainPathNames } from '../../domain/classification';
 import { hasLearned } from '../../domain/memory';
 import { UNASSIGNED_ID } from '../../domain/spatial';
 import { type Route, routeHash } from '../router';
 import { Icon } from './Icon';
 
-/** 从顶层到这个领域的名字 */
+/** 从顶层到这个领域的名字；未归类时为空 */
 export function domainPath(domains: MapDomain[], id: string | null): string[] {
-  const byId = new Map(domains.map((d) => [d.id, d]));
-  const names: string[] = [];
-  const seen = new Set<string>();
-  for (let d = id ? byId.get(id) : undefined; d && !seen.has(d.id); d = d.parentId ? byId.get(d.parentId) : undefined) {
-    seen.add(d.id);
-    names.unshift(d.name);
-  }
-  return names;
+  return id ? domainPathNames(domains, id) : [];
 }
 
 /** 下拉框用的领域列表：按领域树顺序，名字带上完整路径 */
@@ -259,8 +252,12 @@ export function UnassignedPanel({ map, closeTo, onChanged }: { map: CognitiveMap
   );
 }
 
-/** 知识点详情里的领域归属：同意 AI 的归类、换到已有领域，或新建领域放进去；操作后锁定 */
-export function PointDomain({ map, point, onChanged }: { map: CognitiveMap; point: MapPoint; onChanged: () => void }) {
+/**
+ * 知识点的领域归属：同意 AI 的归类、换到已有领域、新建领域放进去，操作后锁定；给了 onDiscuss 时还可以和 AI 商量。
+ * heading 默认是“领域”，一节结束时的确认清单里换成知识点名称。
+ */
+export function PointDomain(props: { map: CognitiveMap; point: MapPoint; onChanged: () => void; heading?: ReactNode; onDiscuss?: () => void }) {
+  const { map, point, onChanged, heading = '领域', onDiscuss } = props;
   const [mode, setMode] = useState<'view' | 'pick' | 'create'>('view');
   const options = domainOptions(map.domains);
   const [target, setTarget] = useState(point.domainId ?? options[0]?.id ?? '');
@@ -290,7 +287,7 @@ export function PointDomain({ map, point, onChanged }: { map: CognitiveMap; poin
 
   return (
     <div className="point-domain">
-      <h3 className="small muted">领域</h3>
+      <h3 className="small muted">{heading}</h3>
       <p>
         {path.length > 0 ? path.join(' / ') : '未归类'}
         {path.length > 0 && <span className={`pill ${point.domainLocked ? 'accent' : ''}`} style={{ marginLeft: 8 }}>{point.domainLocked ? '已确认' : 'AI 归类'}</span>}
@@ -302,6 +299,7 @@ export function PointDomain({ map, point, onChanged }: { map: CognitiveMap; poin
           )}
           {options.length > 0 && <button type="button" className="btn small ghost" disabled={busy} onClick={() => setMode('pick')}>换一个</button>}
           <button type="button" className="btn small ghost" disabled={busy} onClick={() => setMode('create')}>新建领域</button>
+          {onDiscuss && <button type="button" className="btn small ghost" disabled={busy} onClick={onDiscuss}>和 AI 商量</button>}
         </div>
       )}
       {mode === 'pick' && (

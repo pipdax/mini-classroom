@@ -1,6 +1,6 @@
 import type { AiSettingsPatch } from '../ai-settings';
 import type { Stage } from '../domain/memory';
-import type { DomainAssignment } from '../server/domains';
+import type { DomainAdvice, DomainAssignment } from '../server/domains';
 import type { Services } from '../server/services';
 import type { Answer } from '../server/views';
 
@@ -32,6 +32,7 @@ export type MapTopic = CognitiveMap['topics'][number];
 export type MapPoint = CognitiveMap['points'][number];
 export type MapConnection = CognitiveMap['connections'][number];
 export type MapDomain = CognitiveMap['domains'][number];
+export type { DomainAdvice };
 export type PointDetail = Jsonify<ReturnType<Knowledge['pointDetail']>>;
 export type LearningRecord = PointDetail['records'][number];
 export type ReviewDay = Jsonify<ReturnType<Knowledge['reviewDays']>[number]>;
@@ -115,7 +116,7 @@ export const api = {
   askThreads: (scope: { sessionId?: string; pointId?: string }) =>
     request<{ threads: AskThread[] }>('GET', `/api/ask-threads?${query(scope)}`),
   createAskThread: (scope: { sessionId?: string; pointId?: string }) => request<AskThread>('POST', '/api/ask-threads', scope),
-  ask: (input: { threadId: string; question: string; itemId?: string; pointId?: string; quote?: string }) => request<Ask>('POST', '/api/asks', input),
+  ask: (input: { threadId: string; question: string; itemId?: string; pointId?: string; quote?: string; aboutDomain?: boolean }) => request<Ask>('POST', '/api/asks', input),
   suggestKnowledge: (threadId: string, hint?: string) => request<AskSuggestions>('POST', `/api/ask-threads/${threadId}/suggest`, { hint }),
   acceptKnowledge: (anchorPointId: string, points: KnowledgeSuggestion[]) =>
     request<{ added: number; skipped: number; topicId: string }>('POST', '/api/asks/accept', { anchorPointId, points }),
@@ -135,6 +136,10 @@ export const api = {
   deleteDomain: (id: string) => request<{ ok: boolean }>('DELETE', `/api/domains/${id}`),
   assignDomains: (assignments: DomainAssignment[]) => request<{ assigned: number }>('POST', '/api/domain-assignments', { assignments }),
   retryClassification: () => request<{ pending: number }>('POST', '/api/domains/classify'),
+  domainReview: (sessionId: string) => request<{ pointIds: string[] }>('GET', `/api/sessions/${sessionId}/domain-review`),
+  domainAdvice: (pointId: string, threadId: string) => request<DomainAdvice>('POST', '/api/domain-advice', { pointId, threadId }),
+  adoptDomainAdvice: (pointId: string, advice: Pick<DomainAdvice, 'domainId' | 'create'>) =>
+    request<{ domainId: string }>('POST', '/api/domain-advice/adopt', { pointId, domainId: advice.domainId, create: advice.create }),
 
   illustration: (id: string) => request<{ status: 'pending' | 'ready' | 'failed' }>('GET', `/api/illustrations/${encodeURIComponent(id)}`),
   retryIllustration: (id: string) => request<Jsonify<ReturnType<Services['illustrations']['retry']>>>(

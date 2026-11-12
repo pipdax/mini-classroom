@@ -632,3 +632,27 @@ pre, code { font-family: var(--font-code); }
   .starmap-main .spatial-map { flex: none; height: calc(100svh - 160px); }
   .starmap-panel { flex: none; overflow: visible; }
 }
+
+/* 领域详情与知识点的领域归属 */
+.domain-title { font-size: 18px; line-height: 26px; }
+.domain-block { margin-top: 20px; }
+.domain-block h3 { margin-bottom: 8px; }
+.domain-block-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.domain-block-head h3 { margin-bottom: 0; }
+.domain-candidates { display: flex; flex-wrap: wrap; gap: 6px; }
+.domain-candidates button { height: 30px; padding: 0 12px; border: 1px solid var(--control); border-radius: 999px; background: var(--ground); color: var(--text); cursor: pointer; transition: border-color var(--t-hover) ease, background-color var(--t-hover) ease; }
+.domain-candidates button:hover:not(:disabled) { background: var(--active); }
+.domain-candidates button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; cursor: default; }
+.domain-inline { display: flex; gap: 8px; align-items: center; }
+.domain-inline .input, .domain-inline .select { height: 32px; flex: 1; min-width: 0; }
+.domain-create { display: grid; gap: 8px; }
+.domain-create .input, .domain-create .select { height: 32px; }
+.domain-links { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.domain-links a { color: var(--accent); }
+.domain-items { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.domain-items li { display: flex; justify-content: space-between; gap: 8px; min-width: 0; }
+.domain-items a, .domain-items li > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.domain-items a:hover { color: var(--accent); }
+.point-domain { margin-top: 20px; }
+.point-domain h3 { margin-bottom: 4px; }
+.point-domain .actions-row { margin-top: 8px; }

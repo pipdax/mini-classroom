@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildSpatialTree } from '../../src/domain/spatial';
-import { LEAF_RADIUS, layoutSpatial } from '../../src/web/spatial/layout';
+import { LEAF_RADIUS, blendLayout, layoutSpatial } from '../../src/web/spatial/layout';
 import {
   CENTER_ZONE,
   FRAME_PX,
@@ -52,6 +52,26 @@ describe('布局', () => {
 
   it('叶子记录从顶层到父簇的完整链条', () => {
     expect(sampleLayout().byId.get('T2b-3')!.chain).toEqual(['T2', 'T2b']);
+  });
+
+  it('归属变化的过渡：开始时在旧位置，结束时在新位置，中途在两者之间；新出现的节点直接在新位置', () => {
+    const domains = [
+      { id: 'A', parentId: null, name: 'A' },
+      { id: 'B', parentId: null, name: 'B' },
+    ];
+    const items = (pDomain: string) => [
+      { id: 'p', kind: 'point' as const, title: 'p', domainId: pDomain },
+      { id: 'a1', kind: 'point' as const, title: 'a1', domainId: 'A' },
+      { id: 'b1', kind: 'point' as const, title: 'b1', domainId: 'B' },
+    ];
+    const before = layoutSpatial(buildSpatialTree(domains, items('A')));
+    const after = layoutSpatial(buildSpatialTree([...domains, { id: 'C', parentId: null, name: 'C' }], items('B')));
+    const at = (t: number) => blendLayout(before, after, t).byId.get('p')!;
+    expect([at(0).x, at(0).y]).toEqual([before.byId.get('p')!.x, before.byId.get('p')!.y]);
+    expect([at(1).x, at(1).y]).toEqual([after.byId.get('p')!.x, after.byId.get('p')!.y]);
+    expect(at(0.5).x).toBeCloseTo((before.byId.get('p')!.x + after.byId.get('p')!.x) / 2);
+    expect(blendLayout(before, after, 0.3).byId.get('C')).toEqual(after.byId.get('C'));
+    expect(at(1).chain).toEqual(['B']);
   });
 });
 

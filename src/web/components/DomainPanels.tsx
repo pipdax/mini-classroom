@@ -1,0 +1,341 @@
+import { type FormEvent, useEffect, useState } from 'react';
+import { type CognitiveMap, type MapDomain, type MapPoint, api } from '../api';
+import { MAX_DOMAIN_DEPTH } from '../../domain/classification';
+import { hasLearned } from '../../domain/memory';
+import { UNASSIGNED_ID } from '../../domain/spatial';
+import { type Route, routeHash } from '../router';
+import { Icon } from './Icon';
+
+/** 从顶层到这个领域的名字 */
+export function domainPath(domains: MapDomain[], id: string | null): string[] {
+  const byId = new Map(domains.map((d) => [d.id, d]));
+  const names: string[] = [];
+  const seen = new Set<string>();
+  for (let d = id ? byId.get(id) : undefined; d && !seen.has(d.id); d = d.parentId ? byId.get(d.parentId) : undefined) {
+    seen.add(d.id);
+    names.unshift(d.name);
+  }
+  return names;
+}
+
+/** 下拉框用的领域列表：按领域树顺序，名字带上完整路径 */
+function domainOptions(domains: MapDomain[]) {
+  const ids = new Set(domains.map((d) => d.id));
+  const walk = (parentId: string | null): { id: string; label: string; depth: number }[] =>
+    domains
+      .filter((d) => (parentId === null ? d.parentId === null || !ids.has(d.parentId) : d.parentId === parentId))
+      .flatMap((d) => {
+        const path = domainPath(domains, d.id);
+        return [{ id: d.id, label: path.join(' / '), depth: path.length }, ...walk(d.id)];
+      });
+  return walk(null);
+}
+
+/**
+ * 领域详情：路径、内容统计、候选名（点一下改选）、改名、子领域、直接放在这里的内容，空领域可删除。
+ * AI 归类、还没确认的内容可以一键确认。
+ */
+export function DomainPanel({ map, domainId, closeTo, onChanged }: { map: CognitiveMap; domainId: string; closeTo: Route; onChanged: () => void }) {
+  const domain = map.domains.find((d) => d.id === domainId);
+  const [name, setName] = useState(domain?.name ?? '');
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setName(domain?.name ?? ''), [domain?.name]);
+
+  if (!domain) {
+    return (
+      <section className="panel white domain-panel">
+        <a className="back-link" href={routeHash(closeTo)}><Icon name="back" />收起</a>
+        <p className="muted">这个领域已经不存在了。</p>
+      </section>
+    );
+  }
+
+  const path = domainPath(map.domains, domain.id);
+  const children = map.domains.filter((d) => d.parentId === domain.id);
+  const points = map.points.filter((p) => p.domainId === domain.id && !p.excluded);
+  const known = map.existingKnowledge.filter((k) => k.domainId === domain.id);
+  const unconfirmed = [
+    ...points.filter((p) => !p.domainLocked).map((p) => ({ kind: 'point' as const, id: p.id })),
+    ...known.filter((k) => !k.domainLocked).map((k) => ({ kind: 'existing' as const, id: k.id })),
+  ];
+  const hidden = map.points.filter((p) => p.domainId === domain.id && p.excluded).length;
+  // 统计含全部子领域
+  const subtree = new Set([domain.id]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const d of map.domains) {
+      if (d.parentId && subtree.has(d.parentId) && !subtree.has(d.id)) {
+        subtree.add(d.id);
+        grew = true;
+      }
+    }
+  }
+  const allPoints = map.points.filter((p) => p.domainId !== null && subtree.has(p.domainId) && !p.excluded);
+  const allKnown = map.existingKnowledge.filter((k) => k.domainId !== null && subtree.has(k.domainId));
+  const empty = children.length === 0 && points.length === 0 && known.length === 0 && hidden === 0;
+
+  async function act(run: () => Promise<unknown>, done: string) {
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      await run();
+      await onChanged();
+      setMessage(done);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function rename(event: FormEvent) {
+    event.preventDefault();
+    const next = name.trim();
+    if (!next || next === domain!.name) return;
+    void act(() => api.renameDomain(domain!.id, next), '已改名。');
+  }
+
+  async function remove() {
+    if (!window.confirm(`删除空领域“${domain!.name}”？`)) return;
+    setBusy(true);
+    try {
+      await api.deleteDomain(domain!.id);
+      window.location.hash = routeHash(closeTo);
+      onChanged();
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="panel white domain-panel" aria-labelledby="domain-title">
+      <a className="back-link" href={routeHash(closeTo)}><Icon name="back" />收起</a>
+      {path.length > 1 && <p className="muted small">{path.slice(0, -1).join(' / ')}</p>}
+      <h2 id="domain-title" className="domain-title">{domain.name}</h2>
+      <p className="muted small" style={{ marginTop: 4 }}>
+        {[
+          `知识点 ${allPoints.length} 个，已学 ${allPoints.filter((p) => hasLearned(p.stage)).length} 个`,
+          allKnown.length > 0 ? `已有知识 ${allKnown.length} 条` : '',
+          children.length > 0 ? `子领域 ${children.length} 个` : '',
+        ].filter(Boolean).join(' · ')}
+      </p>
+
+      {domain.candidates.length > 1 && (
+        <div className="domain-block">
+          <h3 className="small muted">候选名称</h3>
+          <div className="domain-candidates" role="group" aria-label="候选名称">
+            {domain.candidates.map((candidate) => (
+              <button
+                key={candidate}
+                type="button"
+                aria-pressed={candidate === domain.name}
+                disabled={busy || candidate === domain.name}
+                onClick={() => act(() => api.renameDomain(domain.id, candidate), `已改用“${candidate}”。`)}
+              >
+                {candidate}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <form className="domain-block domain-rename" onSubmit={rename}>
+        <h3 className="small muted">改名</h3>
+        <div className="domain-inline">
+          <input className="input" value={name} maxLength={30} onChange={(e) => setName(e.target.value)} aria-label="领域名称" />
+          <button type="submit" className="btn small" disabled={busy || !name.trim() || name.trim() === domain.name}>保存</button>
+        </div>
+      </form>
+
+      {message && <p className="notice ok" style={{ marginTop: 12 }}>{message}</p>}
+      {error && <p className="error-text" style={{ marginTop: 12 }}>{error}</p>}
+
+      {children.length > 0 && (
+        <div className="domain-block">
+          <h3 className="small muted">子领域</h3>
+          <div className="domain-links">
+            {children.map((child) => (
+              <a key={child.id} href={routeHash({ name: 'starmap', domainId: child.id })}>{child.name}</a>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {(points.length > 0 || known.length > 0) && (
+        <div className="domain-block">
+          <div className="domain-block-head">
+            <h3 className="small muted">直接放在这里的内容</h3>
+            {unconfirmed.length > 0 && (
+              <button type="button" className="btn small ghost" disabled={busy} onClick={() => act(() => api.assignDomains(unconfirmed.map((u) => ({ ...u, domainId: domain.id }))), `已确认 ${unconfirmed.length} 项。`)}>
+                全部确认（{unconfirmed.length}）
+              </button>
+            )}
+          </div>
+          <ul className="domain-items">
+            {points.map((p) => (
+              <li key={p.id}>
+                <a href={routeHash({ name: 'starmap', pointId: p.id })}>{p.title}</a>
+                {!p.domainLocked && <span className="muted small">AI 归类</span>}
+              </li>
+            ))}
+            {known.map((k) => (
+              <li key={k.id}>
+                <span>{k.text}<span className="muted small">（已有知识）</span></span>
+                {!k.domainLocked && <span className="muted small">AI 归类</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {empty && (
+        <div className="domain-block">
+          <button type="button" className="btn small danger" disabled={busy} onClick={remove}>删除这个空领域</button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** 未归类区域：还没有领域的内容，可以手动重试 AI 归类；重试后每隔几秒刷新，直到归完或一分钟后 */
+export function UnassignedPanel({ map, closeTo, onChanged }: { map: CognitiveMap; closeTo: Route; onChanged: () => void }) {
+  const points = map.points.filter((p) => p.domainId === null && !p.excluded);
+  const known = map.existingKnowledge.filter((k) => k.domainId === null);
+  const total = points.length + known.length;
+  const [waitingSince, setWaitingSince] = useState<number | null>(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (waitingSince === null) return;
+    if (total === 0 || Date.now() - waitingSince > 60_000) {
+      setWaitingSince(null);
+      return;
+    }
+    const timer = setTimeout(onChanged, 4000);
+    return () => clearTimeout(timer);
+  }, [waitingSince, map]);
+
+  async function retry() {
+    setError('');
+    try {
+      await api.retryClassification();
+      setWaitingSince(Date.now());
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  return (
+    <section className="panel white domain-panel" aria-labelledby="unassigned-title">
+      <a className="back-link" href={routeHash(closeTo)}><Icon name="back" />收起</a>
+      <h2 id="unassigned-title" className="domain-title">未归类</h2>
+      <p className="muted small" style={{ marginTop: 4 }}>
+        {total > 0 ? `${total} 项还没有领域。AI 归类在后台进行，失败时会自动重试。` : '全部内容都已归入领域。'}
+      </p>
+      {total > 0 && (
+        <div className="actions-row">
+          <button type="button" className="btn small" disabled={waitingSince !== null} onClick={retry}>
+            {waitingSince !== null ? '正在归类…' : '现在重新归类'}
+          </button>
+        </div>
+      )}
+      {error && <p className="error-text" style={{ marginTop: 12 }}>{error}</p>}
+      {total > 0 && (
+        <ul className="domain-items" style={{ marginTop: 16 }}>
+          {points.map((p) => (
+            <li key={p.id}><a href={routeHash({ name: 'starmap', pointId: p.id })}>{p.title}</a></li>
+          ))}
+          {known.map((k) => (
+            <li key={k.id}><span>{k.text}<span className="muted small">（已有知识）</span></span></li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** 知识点详情里的领域归属：同意 AI 的归类、换到已有领域，或新建领域放进去；操作后锁定 */
+export function PointDomain({ map, point, onChanged }: { map: CognitiveMap; point: MapPoint; onChanged: () => void }) {
+  const [mode, setMode] = useState<'view' | 'pick' | 'create'>('view');
+  const options = domainOptions(map.domains);
+  const [target, setTarget] = useState(point.domainId ?? options[0]?.id ?? '');
+  const [name, setName] = useState('');
+  const [parentId, setParentId] = useState(point.domainId ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const path = domainPath(map.domains, point.domainId);
+
+  async function assign(domainId: string) {
+    await api.assignDomains([{ kind: 'point', id: point.id, domainId }]);
+  }
+
+  async function run(action: () => Promise<void>) {
+    setBusy(true);
+    setError('');
+    try {
+      await action();
+      await onChanged();
+      setMode('view');
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="point-domain">
+      <h3 className="small muted">领域</h3>
+      <p>
+        {path.length > 0 ? path.join(' / ') : '未归类'}
+        {path.length > 0 && <span className={`pill ${point.domainLocked ? 'accent' : ''}`} style={{ marginLeft: 8 }}>{point.domainLocked ? '已确认' : 'AI 归类'}</span>}
+      </p>
+      {mode === 'view' && (
+        <div className="actions-row">
+          {point.domainId && !point.domainLocked && (
+            <button type="button" className="btn small" disabled={busy} onClick={() => run(() => assign(point.domainId!))}>同意</button>
+          )}
+          {options.length > 0 && <button type="button" className="btn small ghost" disabled={busy} onClick={() => setMode('pick')}>换一个</button>}
+          <button type="button" className="btn small ghost" disabled={busy} onClick={() => setMode('create')}>新建领域</button>
+        </div>
+      )}
+      {mode === 'pick' && (
+        <form className="domain-inline" onSubmit={(e) => { e.preventDefault(); void run(() => assign(target)); }}>
+          <select className="select" value={target} onChange={(e) => setTarget(e.target.value)} aria-label="换到哪个领域">
+            {options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+          </select>
+          <button type="submit" className="btn small" disabled={busy || !target}>确定</button>
+          <button type="button" className="btn small ghost" onClick={() => setMode('view')}>取消</button>
+        </form>
+      )}
+      {mode === 'create' && (
+        <form
+          className="domain-create"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void run(async () => {
+              const created = await api.createDomain(name.trim(), parentId || null);
+              await assign(created.id);
+            });
+          }}
+        >
+          <input className="input" value={name} maxLength={30} onChange={(e) => setName(e.target.value)} placeholder="新领域的名字" aria-label="新领域的名字" />
+          <select className="select" value={parentId} onChange={(e) => setParentId(e.target.value)} aria-label="放在哪个领域下面">
+            <option value="">作为顶层领域</option>
+            {options.filter((o) => o.depth < MAX_DOMAIN_DEPTH).map((o) => <option key={o.id} value={o.id}>放在 {o.label} 下</option>)}
+          </select>
+          <div className="actions-row" style={{ marginTop: 0 }}>
+            <button type="submit" className="btn small" disabled={busy || !name.trim()}>新建并归入</button>
+            <button type="button" className="btn small ghost" onClick={() => setMode('view')}>取消</button>
+          </div>
+        </form>
+      )}
+      {error && <p className="error-text" style={{ marginTop: 8 }}>{error}</p>}
+    </div>
+  );
+}

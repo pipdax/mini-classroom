@@ -1,8 +1,10 @@
 import { type PointerEvent, useEffect, useMemo, useRef, useState } from 'react';
 import type { CognitiveMap } from '../api';
-import { buildSpatialModel } from '../spatial/model';
-import { type Palette, readPalette, renderFrame } from '../spatial/render';
+import { blendLayout } from '../spatial/layout';
+import { type SpatialModel, buildSpatialModel } from '../spatial/model';
+import { type Palette, type RenderStats, readPalette, renderFrame } from '../spatial/render';
 import { type Camera, type Scene, type Viewport, constrainCamera, fitBox, representative, sceneOf } from '../spatial/view';
+import { UNASSIGNED_ID } from '../../domain/spatial';
 
 /** 需要视角飞过去的目标：知识点或领域；nonce 变化时才触发，同一目标可以重复飞 */
 export interface FocusRequest {
@@ -13,13 +15,19 @@ export interface FocusRequest {
 interface Props {
   map: CognitiveMap;
   selectedPointId?: string;
+  /** 右侧正在查看的领域（或未归类区域） */
+  selectedDomainId?: string;
   topicFilter: string | null;
   focus: FocusRequest | null;
   onSelectPoint: (pointId: string | null) => void;
+  /** 点击领域（合拢的簇或展开领域的名字）时调用 */
+  onSelectDomain: (domainId: string) => void;
 }
 
 const IDLE_MS = 4000;
 const IDLE_FRAME_MS = 100;
+/** 归属变化后知识点移到新簇的过渡时长 */
+const MOVE_MS = 700;
 const STATUS_TEXT = { future: '未来要学', learning: '在学', learned: '已学' } as const;
 
 /**
@@ -27,7 +35,7 @@ const STATUS_TEXT = { future: '未来要学', learning: '在学', learned: '已�
  * 交互时满帧绘制，空闲 4 秒后降到约 10 帧，页面在后台时浏览器自动停止绘制；
  * 系统设置了“减少动态效果”时只在交互时重绘。
  */
-export function SpatialMap({ map, selectedPointId, topicFilter, focus, onSelectPoint }: Props) {
+export function SpatialMap({ map, selectedPointId, selectedDomainId, topicFilter, focus, onSelectPoint, onSelectDomain }: Props) {
   const model = useMemo(() => buildSpatialModel(map), [map]);
   const boxRef = useRef<HTMLDivElement>(null);
   const baseRef = useRef<HTMLCanvasElement>(null);
@@ -47,16 +55,27 @@ export function SpatialMap({ map, selectedPointId, topicFilter, focus, onSelectP
     dirty: true,
     lastInteraction: 0,
     selectedId: selectedPointId ?? null,
+    selectedClusterId: selectedDomainId ?? null,
     topicFilter,
+    /** 正在显示的模型：归属变化后的过渡期间是新旧布局之间的插值 */
     model,
+    /** 最新的模型 */
+    target: model,
+    transition: null as { from: SpatialModel['layout']; start: number } | null,
+    clusterLabels: [] as RenderStats['clusterLabels'],
   });
   const s = state.current;
-  s.selectedId = selectedPointId ?? null;
-  s.topicFilter = topicFilter;
-  s.model = model;
-  s.dirty = true;
-
   const motion = useMemo(() => !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches, []);
+  s.selectedId = selectedPointId ?? null;
+  s.selectedClusterId = selectedDomainId ?? null;
+  s.topicFilter = topicFilter;
+  if (s.target !== model) {
+    // 数据更新：有内容换了领域时，从当前显示的位置平滑移到新位置
+    if (motion) s.transition = { from: s.model.layout, start: performance.now() };
+    s.target = model;
+    s.model = model;
+  }
+  s.dirty = true;
 
   const flyTo = (target: Camera) => {
     if (!s.camera) return;
@@ -106,6 +125,14 @@ export function SpatialMap({ map, selectedPointId, topicFilter, focus, onSelectP
         s.dirty = true;
         s.lastInteraction = now;
       }
+      if (s.transition) {
+        const t = Math.min(1, (now - s.transition.start) / MOVE_MS);
+        const e = 1 - (1 - t) ** 3;
+        s.model = t >= 1 ? s.target : { ...s.target, layout: blendLayout(s.transition.from, s.target.layout, e) };
+        if (t >= 1) s.transition = null;
+        s.dirty = true;
+        s.lastInteraction = now;
+      }
       const idle = now - s.lastInteraction > IDLE_MS;
       const interval = motion ? (idle ? IDLE_FRAME_MS : 0) : Number.POSITIVE_INFINITY;
       if (!s.dirty && now - lastDraw < interval) return;
@@ -114,7 +141,7 @@ export function SpatialMap({ map, selectedPointId, topicFilter, focus, onSelectP
       const top = topRef.current!.getContext('2d')!;
       base.setTransform(s.dpr, 0, 0, s.dpr, 0, 0);
       top.setTransform(s.dpr, 0, 0, s.dpr, 0, 0);
-      renderFrame(base, top, {
+      const stats = renderFrame(base, top, {
         model: s.model,
         scene: s.scene,
         palette: s.palette,
@@ -123,8 +150,10 @@ export function SpatialMap({ map, selectedPointId, topicFilter, focus, onSelectP
         selectedId: s.selectedId,
         hoveredId: s.hoveredId,
         hoveredClusterId: s.hoveredClusterId,
+        selectedClusterId: s.selectedClusterId,
         topicFilter: s.topicFilter,
       });
+      s.clusterLabels = stats.clusterLabels;
       s.dirty = false;
       lastDraw = now;
     };
@@ -142,6 +171,14 @@ export function SpatialMap({ map, selectedPointId, topicFilter, focus, onSelectP
       flyTo(fitBox({ x0: Math.min(...leaves.map((l) => l.x)) - 30, y0: Math.min(...leaves.map((l) => l.y)) - 30, x1: Math.max(...leaves.map((l) => l.x)) + 30, y1: Math.max(...leaves.map((l) => l.y)) + 30 }, s.viewport));
     } else if (!topicFilter) flyTo(fitBox(model.layout.bounds, s.viewport, 0.92));
   }, [topicFilter]);
+
+  // 选中的领域没有展开在眼前时（如从子领域链接跳过来），飞过去
+  useEffect(() => {
+    if (!selectedDomainId || !s.camera) return;
+    const c = model.layout.byId.get(selectedDomainId);
+    const view = sceneOf(model.layout, s.camera, s.viewport).views.get(selectedDomainId);
+    if (c && !view?.open) flyTo(fitBox({ x0: c.x - c.r, y0: c.y - c.r, x1: c.x + c.r, y1: c.y + c.r }, s.viewport));
+  }, [selectedDomainId]);
 
   // 搜索：飞到知识点所在的领域并选中它，或飞到领域
   useEffect(() => {
@@ -177,6 +214,9 @@ export function SpatialMap({ map, selectedPointId, topicFilter, focus, onSelectP
       }
     }
     if (best) return { pointId: best, clusterId: null };
+    // 展开着的领域通过名字选中
+    const label = s.clusterLabels.find((l) => mx >= l.x0 && mx <= l.x1 && my >= l.y0 && my <= l.y1);
+    if (label) return { pointId: null, clusterId: label.id };
     for (const c of s.model.layout.clusters) {
       const view = scene.views.get(c.id)!;
       if (!view.visible || view.underDot || view.open) continue;
@@ -227,7 +267,9 @@ export function SpatialMap({ map, selectedPointId, topicFilter, focus, onSelectP
       if (s.model.leaves.get(hit.pointId)?.kind === 'point') onSelectPoint(hit.pointId);
     } else if (hit.clusterId) {
       const c = s.model.layout.byId.get(hit.clusterId)!;
-      flyTo(fitBox({ x0: c.x - c.r, y0: c.y - c.r, x1: c.x + c.r, y1: c.y + c.r }, s.viewport));
+      // 合拢的簇先飞进去；领域和未归类区域同时在右侧显示详情，组成关系小簇只飞进去
+      if (!s.scene?.views.get(c.id)?.open) flyTo(fitBox({ x0: c.x - c.r, y0: c.y - c.r, x1: c.x + c.r, y1: c.y + c.r }, s.viewport));
+      if (c.kind === 'domain' || c.id === UNASSIGNED_ID) onSelectDomain(c.id);
     } else onSelectPoint(null);
   };
   const onPointerLeave = () => {
@@ -269,7 +311,8 @@ export function SpatialMap({ map, selectedPointId, topicFilter, focus, onSelectP
     if (hit.clusterId) {
       const c = s.model.layout.byId.get(hit.clusterId)!;
       const info = s.model.clusters.get(hit.clusterId)!;
-      return { x, y, text: `${c.name} · ${info.leafIds.length} 项${info.dueCount ? ` · ${info.dueCount} 个到期` : ''} · 点击展开` };
+      const action = s.scene?.views.get(c.id)?.open ? '点击查看领域' : '点击展开';
+      return { x, y, text: `${c.name} · ${info.leafIds.length} 项${info.dueCount ? ` · ${info.dueCount} 个到期` : ''} · ${action}` };
     }
     return null;
   }

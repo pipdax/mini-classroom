@@ -87,3 +87,23 @@ export function layoutSpatial(tree: SpatialNode): SpatialLayout {
       : { x0: -100, y0: -100, x1: 100, y1: 100 };
   return { byId, clusters, leaves, bounds };
 }
+
+/**
+ * 归属变化后的过渡：两次布局都有的节点按 t（0~1）从旧位置移到新位置，新出现的直接在新位置。
+ * 知识点从原簇移到新簇，周围的簇随之轻微挪动。
+ */
+export function blendLayout(from: SpatialLayout, to: SpatialLayout, t: number): SpatialLayout {
+  const lerp = (a: number, b: number) => a + (b - a) * t;
+  const blend = (node: Placed): Placed => {
+    const old = from.byId.get(node.id);
+    return old ? { ...node, x: lerp(old.x, node.x), y: lerp(old.y, node.y), r: lerp(old.r, node.r) } : node;
+  };
+  const clusters = to.clusters.map(blend);
+  const leaves = to.leaves.map(blend);
+  return {
+    byId: new Map([...clusters, ...leaves].map((n) => [n.id, n])),
+    clusters,
+    leaves,
+    bounds: { x0: lerp(from.bounds.x0, to.bounds.x0), y0: lerp(from.bounds.y0, to.bounds.y0), x1: lerp(from.bounds.x1, to.bounds.x1), y1: lerp(from.bounds.y1, to.bounds.y1) },
+  };
+}

@@ -66,12 +66,16 @@ export interface RenderInput {
   selectedId: string | null;
   hoveredId: string | null;
   hoveredClusterId: string | null;
+  /** 右侧正在查看的领域（或未归类区域） */
+  selectedClusterId: string | null;
   topicFilter: string | null;
 }
 
 export interface RenderStats {
   labels: number;
   edges: number;
+  /** 画出来的簇名字及其范围：点名字可以选中展开着的领域 */
+  clusterLabels: { id: string; x0: number; y0: number; x1: number; y1: number }[];
 }
 
 const wave = (input: RenderInput, speed: number, seed: number) => (input.motion ? 0.5 + 0.5 * Math.sin(input.time * speed + seed) : 0.6);
@@ -102,7 +106,10 @@ export function renderFrame(base: CanvasRenderingContext2D, top: CanvasRendering
   drawFrame(base, input);
   for (const c of dots) drawDot(top, input, c, scene.views.get(c.id)!);
   const labels = drawLabels(base, top, input);
-  return { labels, edges };
+  const clusterLabels = labels
+    .filter((l) => input.model.clusters.has(l.key))
+    .map((l) => ({ id: l.key, x0: l.x - l.width / 2 - 4, y0: l.y - l.height / 2 - 2, x1: l.x + l.width / 2 + 4, y1: l.y + l.height / 2 + 2 }));
+  return { labels: labels.length, edges, clusterLabels };
 }
 
 function inTopic(input: RenderInput, id: string): boolean {
@@ -132,7 +139,8 @@ function drawCluster(ctx: CanvasRenderingContext2D, input: RenderInput, c: Place
   }
   // 领域圈：层级越高越清楚，外加一道淡光边
   const hovered = input.hoveredClusterId === c.id;
-  const strength = hovered ? 0.6 : c.kind === 'group' ? 0.18 : c.depth === 1 ? 0.42 : c.depth === 2 ? 0.28 : 0.18;
+  const selected = input.selectedClusterId === c.id;
+  const strength = selected ? 0.95 : hovered ? 0.6 : c.kind === 'group' ? 0.18 : c.depth === 1 ? 0.42 : c.depth === 2 ? 0.28 : 0.18;
   const color = neutral ? hexToRgb(palette.muted) : palette.accent;
   ctx.strokeStyle = rgba(color, strength * 0.25);
   ctx.lineWidth = c.depth === 1 ? 5 : 3;
@@ -140,7 +148,7 @@ function drawCluster(ctx: CanvasRenderingContext2D, input: RenderInput, c: Place
   ctx.arc(x, y, r, 0, Math.PI * 2);
   ctx.stroke();
   ctx.strokeStyle = rgba(color, strength);
-  ctx.lineWidth = c.depth === 1 ? 1.4 : 1;
+  ctx.lineWidth = selected ? 2 : c.depth === 1 ? 1.4 : 1;
   if (c.kind === 'group' || neutral) ctx.setLineDash([3, 3]);
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
@@ -162,8 +170,9 @@ function drawDot(ctx: CanvasRenderingContext2D, input: RenderInput, c: Placed, v
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = input.hoveredClusterId === c.id ? rgba(palette.ink, 0.9) : rgba(palette.ink, 0.3);
-  ctx.lineWidth = 1;
+  const marked = input.hoveredClusterId === c.id || input.selectedClusterId === c.id;
+  ctx.strokeStyle = marked ? rgba(palette.ink, 0.9) : rgba(palette.ink, 0.3);
+  ctx.lineWidth = input.selectedClusterId === c.id ? 2 : 1;
   ctx.stroke();
   if (info.dueCount > 0) {
     const phase = input.motion ? (input.time * 0.00045 + seedOf(c.id)) % 1 : 0.35;
@@ -363,7 +372,7 @@ interface LabelSpec extends LabelCandidate {
 
 const widthCache = new Map<string, number>();
 
-function drawLabels(base: CanvasRenderingContext2D, top: CanvasRenderingContext2D, input: RenderInput): number {
+function drawLabels(base: CanvasRenderingContext2D, top: CanvasRenderingContext2D, input: RenderInput): LabelSpec[] {
   const { model, scene, palette } = input;
   const measure = (text: string, font: string, spacing: string) => {
     const key = `${font}|${spacing}|${text}`;
@@ -443,5 +452,5 @@ function drawLabels(base: CanvasRenderingContext2D, top: CanvasRenderingContext2
     ctx.fillText(label.text, label.x, label.y);
     ctx.letterSpacing = '0px';
   }
-  return placed.length;
+  return placed;
 }

@@ -1,5 +1,6 @@
 import type { AiSettingsPatch } from '../ai-settings';
 import type { Stage } from '../domain/memory';
+import type { DomainAssignment } from '../server/domains';
 import type { Services } from '../server/services';
 import type { Answer } from '../server/views';
 
@@ -9,6 +10,7 @@ export type Jsonify<T> = T extends Date ? string : T extends object ? { [K in ke
 // 接口返回类型直接取自服务端实现，前后端只维护一份
 type Learning = Services['learning'];
 type Knowledge = Services['knowledge'];
+type Domains = Services['domains'];
 type PlacementService = Services['placement'];
 type Preferences = Services['preferences'];
 type Asking = Services['asking'];
@@ -29,6 +31,7 @@ export type CognitiveMap = Jsonify<ReturnType<Knowledge['cognitiveMap']>>;
 export type MapTopic = CognitiveMap['topics'][number];
 export type MapPoint = CognitiveMap['points'][number];
 export type MapConnection = CognitiveMap['connections'][number];
+export type MapDomain = CognitiveMap['domains'][number];
 export type PointDetail = Jsonify<ReturnType<Knowledge['pointDetail']>>;
 export type LearningRecord = PointDetail['records'][number];
 export type ReviewDay = Jsonify<ReturnType<Knowledge['reviewDays']>[number]>;
@@ -127,6 +130,11 @@ export const api = {
   relearn: (knowledgePointIds: string[]) => request<{ relearned: string[] }>('POST', '/api/relearn', { knowledgePointIds }),
   addExistingKnowledge: (text: string) => request<{ id: string; text: string }>('POST', '/api/existing-knowledge', { text }),
   removeExistingKnowledge: (id: string) => request<{ ok: boolean }>('DELETE', `/api/existing-knowledge/${id}`),
+  createDomain: (name: string, parentId: string | null) => request<Jsonify<ReturnType<Domains['create']>>>('POST', '/api/domains', { name, parentId }),
+  renameDomain: (id: string, name: string) => request<MapDomain>('PATCH', `/api/domains/${id}`, { name }),
+  deleteDomain: (id: string) => request<{ ok: boolean }>('DELETE', `/api/domains/${id}`),
+  assignDomains: (assignments: DomainAssignment[]) => request<{ assigned: number }>('POST', '/api/domain-assignments', { assignments }),
+  retryClassification: () => request<{ pending: number }>('POST', '/api/domains/classify'),
 
   illustration: (id: string) => request<{ status: 'pending' | 'ready' | 'failed' }>('GET', `/api/illustrations/${encodeURIComponent(id)}`),
   retryIllustration: (id: string) => request<Jsonify<ReturnType<Services['illustrations']['retry']>>>(

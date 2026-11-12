@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { type CognitiveMap, type MapPoint, type MapTopic, api } from '../api';
 import { AskPanel, type AskPanelHandle } from '../components/AskPanel';
+import { PointDomain } from '../components/DomainPanels';
 import { Icon } from '../components/Icon';
 import { RecordView } from '../components/RecordView';
 import { SelectionToAsk } from '../components/SelectionToAsk';
@@ -359,6 +360,7 @@ export function PointPanel({ pointId, map, onChanged, closeTo }: { pointId: stri
           </p>
           {message && <p className="notice ok" style={{ marginTop: 12 }}>{message}</p>}
           {error && <p className="error-text" style={{ marginTop: 12 }}>{error}</p>}
+          {point && <PointDomain key={`${point.domainId}-${point.domainLocked}`} map={map} point={point} onChanged={onChanged} />}
 
           {links.length > 0 && (
             <div style={{ marginTop: 20 }}>

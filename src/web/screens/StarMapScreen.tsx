@@ -1,16 +1,18 @@
 import { type ReactNode, useState } from 'react';
 import { type CognitiveMap, api } from '../api';
 import { Icon } from '../components/Icon';
+import { DomainPanel, UnassignedPanel } from '../components/DomainPanels';
 import { type FocusRequest, SpatialMap } from '../components/SpatialMap';
+import { UNASSIGNED_ID } from '../../domain/spatial';
 import { useResource } from '../hooks';
 import { navigate, routeHash } from '../router';
 import { PointPanel, summaryLine } from './MapScreen';
 
 /**
  * 认知星图：认知地图的空间视图，独占整个窗口，不显示侧栏。
- * 左上角只留“返回首页”和下拉菜单（menu 由外壳传入），其余空间都给星图；点开知识点时详情在右侧。
+ * 左上角只留“返回首页”和下拉菜单（menu 由外壳传入），其余空间都给星图；点开知识点或领域时详情在右侧。
  */
-export function StarMapScreen({ pointId, menu }: { pointId?: string; menu: ReactNode }) {
+export function StarMapScreen({ pointId, domainId, menu }: { pointId?: string; domainId?: string; menu: ReactNode }) {
   const map = useResource(() => api.map(), []);
   const data = map.data;
   const learned = data?.topics.reduce((n, t) => n + t.learned, 0) ?? 0;
@@ -30,7 +32,7 @@ export function StarMapScreen({ pointId, menu }: { pointId?: string; menu: React
       </header>
       {map.error && <p className="error-text">没能读取认知星图：{map.error}</p>}
       {data && data.topics.length === 0 && <div className="empty">还没有学习主题。回到"今天"添加一个想学的主题。</div>}
-      {data && data.topics.length > 0 && <StarMapBody map={data} pointId={pointId} onChanged={map.reload} />}
+      {data && data.topics.length > 0 && <StarMapBody map={data} pointId={pointId} domainId={domainId} onChanged={map.reload} />}
     </div>
   );
 }
@@ -39,7 +41,7 @@ export function StarMapScreen({ pointId, menu }: { pointId?: string; menu: React
  * 上方是主题卡片（一行，超出折叠）和搜索，下方是星图。
  * 主题卡片只做筛选：选中后该主题的知识点保持原样，其他淡化，视角缩放到该主题。
  */
-function StarMapBody({ map, pointId, onChanged }: { map: CognitiveMap; pointId?: string; onChanged: () => void }) {
+function StarMapBody({ map, pointId, domainId, onChanged }: { map: CognitiveMap; pointId?: string; domainId?: string; onChanged: () => void }) {
   const [topic, setTopic] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [focus, setFocus] = useState<FocusRequest | null>(null);
@@ -104,13 +106,17 @@ function StarMapBody({ map, pointId, onChanged }: { map: CognitiveMap; pointId?:
         <SpatialMap
           map={map}
           selectedPointId={pointId}
+          selectedDomainId={domainId}
           topicFilter={topic}
           focus={focus}
           onSelectPoint={(id) => navigate(id ? { name: 'starmap', pointId: id } : { name: 'starmap' })}
+          onSelectDomain={(id) => navigate({ name: 'starmap', domainId: id })}
         />
-        {pointId && (
+        {(pointId || domainId) && (
           <aside className="starmap-panel">
-            <PointPanel key={pointId} pointId={pointId} map={map} onChanged={onChanged} closeTo={{ name: 'starmap' }} />
+            {pointId && <PointPanel key={pointId} pointId={pointId} map={map} onChanged={onChanged} closeTo={{ name: 'starmap' }} />}
+            {domainId === UNASSIGNED_ID && <UnassignedPanel map={map} closeTo={{ name: 'starmap' }} onChanged={onChanged} />}
+            {domainId && domainId !== UNASSIGNED_ID && <DomainPanel key={domainId} map={map} domainId={domainId} closeTo={{ name: 'starmap' }} onChanged={onChanged} />}
           </aside>
         )}
       </div>

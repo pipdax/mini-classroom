@@ -11,6 +11,12 @@ export function domainPath(domains: MapDomain[], id: string | null): string[] {
   return id ? domainPathNames(domains, id) : [];
 }
 
+/** 和 AI 商量归属时预置的问题 */
+export function discussQuestion(domains: MapDomain[], point: { title: string; domainId: string | null }): string {
+  const path = domainPath(domains, point.domainId);
+  return path.length > 0 ? `「${point.title}」现在归在「${path.join(' / ')}」，放在这里合适吗？` : `「${point.title}」应该归到哪个领域？`;
+}
+
 /** 下拉框用的领域列表：按领域树顺序，名字带上完整路径 */
 function domainOptions(domains: MapDomain[]) {
   const ids = new Set(domains.map((d) => d.id));
@@ -178,7 +184,7 @@ export function DomainPanel({ map, domainId, closeTo, onChanged }: { map: Cognit
             ))}
             {known.map((k) => (
               <li key={k.id}>
-                <span>{k.text}<span className="muted small">（已有知识）</span></span>
+                <a href={routeHash({ name: 'starmap', knownId: k.id })}>{k.text}<span className="muted small">（已有知识）</span></a>
                 {!k.domainLocked && <span className="muted small">AI 归类</span>}
               </li>
             ))}
@@ -244,7 +250,7 @@ export function UnassignedPanel({ map, closeTo, onChanged }: { map: CognitiveMap
             <li key={p.id}><a href={routeHash({ name: 'starmap', pointId: p.id })}>{p.title}</a></li>
           ))}
           {known.map((k) => (
-            <li key={k.id}><span>{k.text}<span className="muted small">（已有知识）</span></span></li>
+            <li key={k.id}><a href={routeHash({ name: 'starmap', knownId: k.id })}>{k.text}<span className="muted small">（已有知识）</span></a></li>
           ))}
         </ul>
       )}
@@ -253,11 +259,52 @@ export function UnassignedPanel({ map, closeTo, onChanged }: { map: CognitiveMap
 }
 
 /**
- * 知识点的领域归属：同意 AI 的归类、换到已有领域、新建领域放进去，操作后锁定；给了 onDiscuss 时还可以和 AI 商量。
+ * 已有知识的详情：内容、来源（哪个主题的摸底自述，或手动添加），以及领域归属。
+ * 已有知识没有掌握阶段和作答记录，所以只有这些。
+ */
+export function ExistingPanel({ map, knownId, closeTo, onChanged }: { map: CognitiveMap; knownId: string; closeTo: Route; onChanged: () => void }) {
+  const known = map.existingKnowledge.find((k) => k.id === knownId);
+  const topic = known?.topicId ? map.topics.find((t) => t.id === known.topicId) : undefined;
+  return (
+    <section className="panel white" aria-labelledby="known-title">
+      <a className="back-link" href={routeHash(closeTo)}>
+        <Icon name="back" />
+        收起
+      </a>
+      {!known && <p className="muted">这条已有知识不存在，可能已经删除。</p>}
+      {known && (
+        <>
+          <h2 id="known-title" style={{ fontSize: 18, lineHeight: '26px' }}>{known.text}</h2>
+          <div className="actions-row" style={{ marginTop: 12 }}>
+            <span className="pill">已有知识</span>
+            <span className="muted small">{topic ? `来自「${topic.title}」的摸底自述` : '手动添加'}</span>
+          </div>
+          <PointDomain
+            key={`${known.domainId}-${known.domainLocked}`}
+            map={map}
+            item={{ kind: 'existing', id: known.id, domainId: known.domainId, domainLocked: known.domainLocked }}
+            onChanged={onChanged}
+          />
+        </>
+      )}
+    </section>
+  );
+}
+
+/** 有领域归属的内容：知识点或已有知识 */
+export interface DomainItem {
+  kind: 'point' | 'existing';
+  id: string;
+  domainId: string | null;
+  domainLocked: boolean;
+}
+
+/**
+ * 知识点或已有知识的领域归属：同意 AI 的归类、换到已有领域、新建领域放进去，操作后锁定；给了 onDiscuss 时还可以和 AI 商量。
  * heading 默认是“领域”，一节结束时的确认清单里换成知识点名称。
  */
-export function PointDomain(props: { map: CognitiveMap; point: MapPoint; onChanged: () => void; heading?: ReactNode; onDiscuss?: () => void }) {
-  const { map, point, onChanged, heading = '领域', onDiscuss } = props;
+export function PointDomain(props: { map: CognitiveMap; item: DomainItem; onChanged: () => void; heading?: ReactNode; onDiscuss?: () => void }) {
+  const { map, item: point, onChanged, heading = '领域', onDiscuss } = props;
   const [mode, setMode] = useState<'view' | 'pick' | 'create'>('view');
   const options = domainOptions(map.domains);
   const [target, setTarget] = useState(point.domainId ?? options[0]?.id ?? '');
@@ -268,7 +315,7 @@ export function PointDomain(props: { map: CognitiveMap; point: MapPoint; onChang
   const path = domainPath(map.domains, point.domainId);
 
   async function assign(domainId: string) {
-    await api.assignDomains([{ kind: 'point', id: point.id, domainId }]);
+    await api.assignDomains([{ kind: point.kind, id: point.id, domainId }]);
   }
 
   async function run(action: () => Promise<void>) {

@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from 'react';
 import { type CognitiveMap, api } from '../api';
 import { Icon } from '../components/Icon';
-import { DomainPanel, UnassignedPanel } from '../components/DomainPanels';
+import { DomainPanel, ExistingPanel, UnassignedPanel } from '../components/DomainPanels';
 import { type FocusRequest, SpatialMap } from '../components/SpatialMap';
 import { UNASSIGNED_ID } from '../../domain/spatial';
 import { useResource } from '../hooks';
@@ -12,7 +12,7 @@ import { PointPanel, summaryLine } from './MapScreen';
  * 认知星图：认知地图的空间视图，独占整个窗口，不显示侧栏。
  * 左上角只留“返回首页”和下拉菜单（menu 由外壳传入），其余空间都给星图；点开知识点或领域时详情在右侧。
  */
-export function StarMapScreen({ pointId, domainId, menu }: { pointId?: string; domainId?: string; menu: ReactNode }) {
+export function StarMapScreen({ pointId, knownId, domainId, menu }: { pointId?: string; knownId?: string; domainId?: string; menu: ReactNode }) {
   const map = useResource(() => api.map(), []);
   const data = map.data;
   const learned = data?.topics.reduce((n, t) => n + t.learned, 0) ?? 0;
@@ -32,7 +32,7 @@ export function StarMapScreen({ pointId, domainId, menu }: { pointId?: string; d
       </header>
       {map.error && <p className="error-text">没能读取认知星图：{map.error}</p>}
       {data && data.topics.length === 0 && <div className="empty">还没有学习主题。回到"今天"添加一个想学的主题。</div>}
-      {data && data.topics.length > 0 && <StarMapBody map={data} pointId={pointId} domainId={domainId} onChanged={map.reload} />}
+      {data && data.topics.length > 0 && <StarMapBody map={data} pointId={pointId} knownId={knownId} domainId={domainId} onChanged={map.reload} />}
     </div>
   );
 }
@@ -41,7 +41,8 @@ export function StarMapScreen({ pointId, domainId, menu }: { pointId?: string; d
  * 上方是主题卡片（一行，超出折叠）和搜索，下方是星图。
  * 主题卡片只做筛选：选中后该主题的知识点保持原样，其他淡化，视角缩放到该主题。
  */
-function StarMapBody({ map, pointId, domainId, onChanged }: { map: CognitiveMap; pointId?: string; domainId?: string; onChanged: () => void }) {
+function StarMapBody(props: { map: CognitiveMap; pointId?: string; knownId?: string; domainId?: string; onChanged: () => void }) {
+  const { map, pointId, knownId, domainId, onChanged } = props;
   const [topic, setTopic] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [focus, setFocus] = useState<FocusRequest | null>(null);
@@ -52,6 +53,7 @@ function StarMapBody({ map, pointId, domainId, onChanged }: { map: CognitiveMap;
   const targets = [
     ...map.domains.map((d) => ({ id: d.id, name: d.name })),
     ...map.points.filter((p) => !p.excluded).map((p) => ({ id: p.id, name: p.title })),
+    ...map.existingKnowledge.map((k) => ({ id: k.id, name: k.text })),
   ];
 
   function search() {
@@ -94,7 +96,7 @@ function StarMapBody({ map, pointId, domainId, onChanged }: { map: CognitiveMap;
             search();
           }}
         >
-          <input value={query} onChange={(e) => setQuery(e.target.value)} list="spatial-targets" placeholder="搜索知识点或领域" aria-label="搜索知识点或领域" />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} list="spatial-targets" placeholder="搜索知识点、已有知识或领域" aria-label="搜索知识点、已有知识或领域" />
           <datalist id="spatial-targets">
             {targets.map((t) => (
               <option key={t.id} value={t.name} />
@@ -105,16 +107,21 @@ function StarMapBody({ map, pointId, domainId, onChanged }: { map: CognitiveMap;
       <div className="starmap-main">
         <SpatialMap
           map={map}
-          selectedPointId={pointId}
+          selectedLeafId={pointId ?? knownId}
           selectedDomainId={domainId}
           topicFilter={topic}
           focus={focus}
-          onSelectPoint={(id) => navigate(id ? { name: 'starmap', pointId: id } : { name: 'starmap' })}
+          onSelectLeaf={(leaf) => {
+            if (!leaf) navigate({ name: 'starmap' });
+            else if (leaf.kind === 'point') navigate({ name: 'starmap', pointId: leaf.id });
+            else navigate({ name: 'starmap', knownId: leaf.id });
+          }}
           onSelectDomain={(id) => navigate({ name: 'starmap', domainId: id })}
         />
-        {(pointId || domainId) && (
+        {(pointId || knownId || domainId) && (
           <aside className="starmap-panel">
             {pointId && <PointPanel key={pointId} pointId={pointId} map={map} onChanged={onChanged} closeTo={{ name: 'starmap' }} />}
+            {knownId && <ExistingPanel key={knownId} map={map} knownId={knownId} closeTo={{ name: 'starmap' }} onChanged={onChanged} />}
             {domainId === UNASSIGNED_ID && <UnassignedPanel map={map} closeTo={{ name: 'starmap' }} onChanged={onChanged} />}
             {domainId && domainId !== UNASSIGNED_ID && <DomainPanel key={domainId} map={map} domainId={domainId} closeTo={{ name: 'starmap' }} onChanged={onChanged} />}
           </aside>

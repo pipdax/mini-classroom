@@ -17,6 +17,7 @@ describe('页面地址', () => {
       { name: 'starmap' },
       { name: 'starmap', pointId: 'p1' },
       { name: 'starmap', domainId: '领域 / A&B' },
+      { name: 'starmap', knownId: 'k / 1' },
       { name: 'topic', topicId: 't1' },
       { name: 'topic-draft', draftId: 'draft-1' },
       { name: 'library' },
@@ -68,8 +69,11 @@ describe('页面地址', () => {
     expect(parseRoute('#/personalization/unknown')).toEqual({ name: 'personalization', tab: 'learning' });
   });
 
-  it('认知星图一次只在右侧显示一个：知识点详情或领域详情', () => {
+  it('认知星图一次只在右侧显示一个：知识点 > 已有知识 > 领域', () => {
     expect(parseRoute('#/starmap/p1?domain=d1')).toEqual({ name: 'starmap', pointId: 'p1', domainId: undefined });
     expect(routeHash({ name: 'starmap', pointId: 'p1', domainId: 'd1' })).toBe('#/starmap/p1');
+    expect(parseRoute('#/starmap/p1?known=k1')).toEqual({ name: 'starmap', pointId: 'p1' });
+    expect(parseRoute('#/starmap?known=k1&domain=d1')).toEqual({ name: 'starmap', knownId: 'k1' });
+    expect(routeHash({ name: 'starmap', knownId: 'k1', domainId: 'd1' })).toBe('#/starmap?known=k1');
   });
 });

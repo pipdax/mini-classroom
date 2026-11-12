@@ -60,7 +60,7 @@ export function App() {
   // 回看页独立展示完整内容，没有侧栏
   if (route.name === 'review') return <DayReviewPage day={route.day} topicId={route.topicId} />;
   // 认知星图占满整个窗口，侧栏收进左上角的下拉菜单
-  if (route.name === 'starmap') return <StarMapScreen pointId={route.pointId} domainId={route.domainId} menu={<NavDropdown route={route} topics={topics.data ?? []} />} />;
+  if (route.name === 'starmap') return <StarMapScreen pointId={route.pointId} knownId={route.knownId} domainId={route.domainId} menu={<NavDropdown route={route} topics={topics.data ?? []} />} />;
 
   const startSession = (next: Session, notice?: string) => {
     setSession({ session: next, notice });

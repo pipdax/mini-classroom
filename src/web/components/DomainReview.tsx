@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { type MapPoint, api } from '../api';
 import { useResource } from '../hooks';
 import { AskPanel } from './AskPanel';
-import { PointDomain, domainPath } from './DomainPanels';
+import { PointDomain, discussQuestion } from './DomainPanels';
 
 /**
  * 一节结束时确认本节新学知识点的领域归属（最多 5 个）。
@@ -39,10 +39,8 @@ export function DomainReview({ sessionId }: { sessionId: string }) {
   }
 
   if (discussing) {
-    const path = domainPath(domains, discussing.domainId);
-    const question = path.length > 0 ? `「${discussing.title}」现在归在「${path.join(' / ')}」，放在这里合适吗？` : `「${discussing.title}」应该归到哪个领域？`;
     return (
-      <div className="domain-review-talk">
+      <div className="domain-talk">
         <button type="button" className="secondary-link" onClick={() => setDiscussing(null)}>
           ← 回到归属确认
         </button>
@@ -51,7 +49,7 @@ export function DomainReview({ sessionId }: { sessionId: string }) {
           contextTitle={discussing.title}
           domainTalk={{
             pointId: discussing.id,
-            question,
+            question: discussQuestion(domains, discussing),
             onAdopted: () => {
               setDiscussing(null);
               void map.reload();
@@ -69,7 +67,14 @@ export function DomainReview({ sessionId }: { sessionId: string }) {
       </header>
       <p className="muted small">AI 已经归好了领域，确认后就不会再变。不确认也没关系，跳过就沿用 AI 的归类。</p>
       {points.map((p) => (
-        <PointDomain key={`${p.id}-${p.domainId}-${p.domainLocked}`} map={map.data!} point={p} onChanged={map.reload} heading={p.title} onDiscuss={() => setDiscussing(p)} />
+        <PointDomain
+          key={`${p.id}-${p.domainId}-${p.domainLocked}`}
+          map={map.data!}
+          item={{ kind: 'point', id: p.id, domainId: p.domainId, domainLocked: p.domainLocked }}
+          onChanged={map.reload}
+          heading={p.title}
+          onDiscuss={() => setDiscussing(p)}
+        />
       ))}
       <div className="actions-row" style={{ marginTop: 16 }}>
         {agreeable.length > 1 && (

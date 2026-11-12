@@ -659,6 +659,6 @@ pre, code { font-family: var(--font-code); }
 .domain-review .point-domain { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
 .domain-review .point-domain h3 { color: var(--text); font-weight: 500; }
 .domain-review .point-domain p { color: var(--muted); }
-.domain-review-talk { display: grid; gap: 8px; align-content: start; }
-.domain-review-talk .secondary-link { margin-top: 0; justify-self: start; }
+.domain-talk { display: grid; gap: 8px; align-content: start; }
+.domain-talk .secondary-link { margin-top: 0; justify-self: start; }
 .domain-advice-path { margin: 2px 0 4px; font-weight: 500; }

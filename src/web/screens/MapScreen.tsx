@@ -1,7 +1,7 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { type CognitiveMap, type MapPoint, type MapTopic, api } from '../api';
 import { AskPanel, type AskPanelHandle } from '../components/AskPanel';
-import { PointDomain } from '../components/DomainPanels';
+import { PointDomain, discussQuestion } from '../components/DomainPanels';
 import { Icon } from '../components/Icon';
 import { RecordView } from '../components/RecordView';
 import { SelectionToAsk } from '../components/SelectionToAsk';
@@ -285,6 +285,11 @@ export function PointPanel({ pointId, map, onChanged, closeTo }: { pointId: stri
   const links = map.connections.filter((c) => c.fromPointId === pointId || c.toPointId === pointId);
   const lastLesson = detail.data ? detail.data.records.map((r) => r.kind).lastIndexOf('lesson') : -1;
   const askRef = useRef<AskPanelHandle>(null);
+  // 和 AI 商量领域归属：下方的提问面板换成商量模式，采用或结束后换回来
+  const [discussing, setDiscussing] = useState(false);
+  useEffect(() => {
+    if (discussing) askRef.current?.focus();
+  }, [discussing]);
 
   async function changeLearning() {
     if (!detail.data || changing) return;
@@ -360,7 +365,15 @@ export function PointPanel({ pointId, map, onChanged, closeTo }: { pointId: stri
           </p>
           {message && <p className="notice ok" style={{ marginTop: 12 }}>{message}</p>}
           {error && <p className="error-text" style={{ marginTop: 12 }}>{error}</p>}
-          {point && <PointDomain key={`${point.domainId}-${point.domainLocked}`} map={map} point={point} onChanged={onChanged} />}
+          {point && (
+            <PointDomain
+              key={`${point.domainId}-${point.domainLocked}`}
+              map={map}
+              item={{ kind: 'point', id: point.id, domainId: point.domainId, domainLocked: point.domainLocked }}
+              onChanged={onChanged}
+              onDiscuss={() => setDiscussing(true)}
+            />
+          )}
 
           {links.length > 0 && (
             <div style={{ marginTop: 20 }}>
@@ -397,7 +410,29 @@ export function PointPanel({ pointId, map, onChanged, closeTo }: { pointId: stri
       )}
       {detail.error && <p className="error-text">{detail.error}</p>}
     </section>
-    <AskPanel ref={askRef} scope={{ pointId }} contextTitle={point?.title ?? detail.data?.title ?? ''} />
+    {discussing && point ? (
+      <div className="domain-talk">
+        <button type="button" className="secondary-link" onClick={() => setDiscussing(false)}>
+          结束商量，回到随时提问
+        </button>
+        <AskPanel
+          key="domain"
+          ref={askRef}
+          scope={{ pointId }}
+          contextTitle={point.title}
+          domainTalk={{
+            pointId,
+            question: discussQuestion(map.domains, point),
+            onAdopted: () => {
+              setDiscussing(false);
+              void onChanged();
+            },
+          }}
+        />
+      </div>
+    ) : (
+      <AskPanel key="ask" ref={askRef} scope={{ pointId }} contextTitle={point?.title ?? detail.data?.title ?? ''} />
+    )}
     </>
   );
 }

@@ -14,12 +14,14 @@ export interface FocusRequest {
 
 interface Props {
   map: CognitiveMap;
-  selectedPointId?: string;
+  /** 右侧正在查看的知识点或已有知识 */
+  selectedLeafId?: string;
   /** 右侧正在查看的领域（或未归类区域） */
   selectedDomainId?: string;
   topicFilter: string | null;
   focus: FocusRequest | null;
-  onSelectPoint: (pointId: string | null) => void;
+  /** 点击知识点或已有知识时调用；点到空白处时为 null */
+  onSelectLeaf: (leaf: { kind: 'point' | 'existing'; id: string } | null) => void;
   /** 点击领域（合拢的簇或展开领域的名字）时调用 */
   onSelectDomain: (domainId: string) => void;
 }
@@ -35,7 +37,7 @@ const STATUS_TEXT = { future: '未来要学', learning: '在学', learned: '已�
  * 交互时满帧绘制，空闲 4 秒后降到约 10 帧，页面在后台时浏览器自动停止绘制；
  * 系统设置了“减少动态效果”时只在交互时重绘。
  */
-export function SpatialMap({ map, selectedPointId, selectedDomainId, topicFilter, focus, onSelectPoint, onSelectDomain }: Props) {
+export function SpatialMap({ map, selectedLeafId, selectedDomainId, topicFilter, focus, onSelectLeaf, onSelectDomain }: Props) {
   const model = useMemo(() => buildSpatialModel(map), [map]);
   const boxRef = useRef<HTMLDivElement>(null);
   const baseRef = useRef<HTMLCanvasElement>(null);
@@ -54,7 +56,7 @@ export function SpatialMap({ map, selectedPointId, selectedDomainId, topicFilter
     hoveredClusterId: null as string | null,
     dirty: true,
     lastInteraction: 0,
-    selectedId: selectedPointId ?? null,
+    selectedId: selectedLeafId ?? null,
     selectedClusterId: selectedDomainId ?? null,
     topicFilter,
     /** 正在显示的模型：归属变化后的过渡期间是新旧布局之间的插值 */
@@ -66,7 +68,7 @@ export function SpatialMap({ map, selectedPointId, selectedDomainId, topicFilter
   });
   const s = state.current;
   const motion = useMemo(() => !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches, []);
-  s.selectedId = selectedPointId ?? null;
+  s.selectedId = selectedLeafId ?? null;
   s.selectedClusterId = selectedDomainId ?? null;
   s.topicFilter = topicFilter;
   if (s.target !== model) {
@@ -189,7 +191,7 @@ export function SpatialMap({ map, selectedPointId, selectedDomainId, topicFilter
       const parent = node.parentId ? model.layout.byId.get(node.parentId)! : node;
       const k = Math.min(3, Math.max(1, (Math.min(s.viewport.w, s.viewport.h) * 0.42) / parent.r));
       flyTo({ x: (parent.x + node.x) / 2, y: (parent.y + node.y) / 2, k });
-      if (node.kind === 'point') onSelectPoint(node.id);
+      onSelectLeaf({ kind: node.kind, id: node.id });
     } else flyTo(fitBox({ x0: node.x - node.r, y0: node.y - node.r, x1: node.x + node.r, y1: node.y + node.r }, s.viewport));
   }, [focus?.nonce]);
 
@@ -264,13 +266,14 @@ export function SpatialMap({ map, selectedPointId, selectedDomainId, topicFilter
     const [mx, my] = local(e);
     const hit = hitTest(mx, my);
     if (hit.pointId) {
-      if (s.model.leaves.get(hit.pointId)?.kind === 'point') onSelectPoint(hit.pointId);
+      const leaf = s.model.leaves.get(hit.pointId);
+      if (leaf) onSelectLeaf({ kind: leaf.kind, id: leaf.id });
     } else if (hit.clusterId) {
       const c = s.model.layout.byId.get(hit.clusterId)!;
       // 合拢的簇先飞进去；领域和未归类区域同时在右侧显示详情，组成关系小簇只飞进去
       if (!s.scene?.views.get(c.id)?.open) flyTo(fitBox({ x0: c.x - c.r, y0: c.y - c.r, x1: c.x + c.r, y1: c.y + c.r }, s.viewport));
       if (c.kind === 'domain' || c.id === UNASSIGNED_ID) onSelectDomain(c.id);
-    } else onSelectPoint(null);
+    } else onSelectLeaf(null);
   };
   const onPointerLeave = () => {
     s.hoveredId = null;
@@ -301,7 +304,7 @@ export function SpatialMap({ map, selectedPointId, selectedDomainId, topicFilter
   function tipFor(hit: { pointId: string | null; clusterId: string | null }, x: number, y: number) {
     if (hit.pointId) {
       const info = s.model.leaves.get(hit.pointId)!;
-      if (info.kind === 'existing') return { x, y, text: `${info.title} · 已有知识` };
+      if (info.kind === 'existing') return { x, y, text: `${info.title} · 已有知识 · 点击查看` };
       const parts = [info.title, info.status ? STATUS_TEXT[info.status] : ''];
       if (info.status !== 'future') parts.push(`此刻约记得 ${Math.round(info.recall * 100)}%`);
       if (info.due) parts.push('今天到期');

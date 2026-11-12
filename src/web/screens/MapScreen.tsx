@@ -4,31 +4,20 @@ import { AskPanel, type AskPanelHandle } from '../components/AskPanel';
 import { Icon } from '../components/Icon';
 import { RecordView } from '../components/RecordView';
 import { SelectionToAsk } from '../components/SelectionToAsk';
-import { type FocusRequest, SpatialMap } from '../components/SpatialMap';
 import { StageLadder, StageLegend } from '../components/StageLadder';
 import { useResource } from '../hooks';
 import { masteryBarWidth, masteryHue } from '../../domain/mastery';
 import { STAGE_LABEL, relativeDue } from '../labels';
-import { navigate, routeHash } from '../router';
+import { type Route, navigate, routeHash } from '../router';
 
 /**
  * 认知地图要回答：我掌握到哪了？下一步能学什么？
  * 注意力顺序：结论（已学会多少）→ 接下来（今天要复习的、下一步可学的，能直接去学）→ 全图（按主题的知识点卡片，
  * 图例就在卡片上方）→ 辅助内容（联结、已有知识）。点开知识点时，详情在右侧，地图让出位置。
  */
-type MapView = 'space' | 'list';
-const VIEW_KEY = 'map-view';
-
 export function MapScreen({ pointId }: { pointId?: string }) {
   const map = useResource(() => api.map(), []);
   const [excludedOnly, setExcludedOnly] = useState(false);
-  // 空间视图是主视图；列表用于查找和降级，选择记在本机
-  const [view, setView] = useState<MapView>(() => (localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'space'));
-  function switchView(next: MapView) {
-    setView(next);
-    localStorage.setItem(VIEW_KEY, next);
-    if (next === 'space') setExcludedOnly(false);
-  }
   const data = map.data;
   const learned = data?.topics.reduce((n, t) => n + t.learned, 0) ?? 0;
   const total = data?.topics.reduce((n, t) => n + t.total, 0) ?? 0;
@@ -55,18 +44,12 @@ export function MapScreen({ pointId }: { pointId?: string }) {
       {data && data.topics.length > 0 && (
         <>
           <div className="actions-row" style={{ marginBottom: 20 }}>
-            <div className="segmented" role="group" aria-label="地图视图">
-              <button type="button" aria-pressed={view === 'space'} onClick={() => switchView('space')}>空间</button>
-              <button type="button" aria-pressed={view === 'list'} onClick={() => switchView('list')}>列表</button>
-            </div>
-            {view === 'list' && <div className="segmented" role="group" aria-label="知识点筛选">
+            <div className="segmented" role="group" aria-label="知识点筛选">
               <button type="button" aria-pressed={!excludedOnly} onClick={() => filterPoints(false)}>全部（{total}）</button>
               <button type="button" aria-pressed={excludedOnly} onClick={() => filterPoints(true)}>只看不学（{excluded}）</button>
-            </div>}
+            </div>
             {excludedOnly && <span className="muted small">点开知识点可重新加入学习，恢复后会从此列表移除。</span>}
           </div>
-          {view === 'space' && <SpatialSection map={data} pointId={pointId} onChanged={map.reload} />}
-          {view === 'list' && <>
           {!pointId && !excludedOnly && <NextUp map={data} />}
           {!excludedOnly && (
             <div className="map-legend">
@@ -77,7 +60,7 @@ export function MapScreen({ pointId }: { pointId?: string }) {
           <div className="grid top">
             {pointId && (
               <aside className="span-4 rail" style={{ gridColumn: '9 / -1', gridRow: 1 }}>
-                <PointPanel key={pointId} pointId={pointId} map={data} onChanged={map.reload} />
+                <PointPanel key={pointId} pointId={pointId} map={data} onChanged={map.reload} closeTo={{ name: 'map' }} />
               </aside>
             )}
             <div className="stack" style={{ gridColumn: pointId ? '1 / 9' : '1 / -1', gridRow: 1 }}>
@@ -102,99 +85,13 @@ export function MapScreen({ pointId }: { pointId?: string }) {
               </div>
             </div>
           )}
-          </>}
         </>
       )}
     </>
   );
 }
 
-/**
- * 空间视图：上方是主题卡片（一行，超出折叠）和搜索，下方是星图；点开知识点时详情在右侧，地图让出位置。
- * 主题卡片只做筛选：选中后该主题的知识点保持原样，其他淡化，视角缩放到该主题。
- */
-function SpatialSection({ map, pointId, onChanged }: { map: CognitiveMap; pointId?: string; onChanged: () => void }) {
-  const [topic, setTopic] = useState<string | null>(null);
-  const [expanded, setExpanded] = useState(false);
-  const [focus, setFocus] = useState<FocusRequest | null>(null);
-  const [query, setQuery] = useState('');
-  const topics = [...map.topics].sort((a, b) => (b.lastStudiedAt ?? '').localeCompare(a.lastStudiedAt ?? '') || a.createdAt.localeCompare(b.createdAt));
-  const VISIBLE = 5;
-  const shown = expanded ? topics : topics.slice(0, VISIBLE);
-  const targets = [
-    ...map.domains.map((d) => ({ id: d.id, name: d.name })),
-    ...map.points.filter((p) => !p.excluded).map((p) => ({ id: p.id, name: p.title })),
-  ];
-
-  function search() {
-    const q = query.trim();
-    if (!q) return;
-    const target = targets.find((t) => t.name === q) ?? targets.find((t) => t.name.includes(q));
-    if (target) setFocus({ id: target.id, nonce: Date.now() });
-  }
-
-  return (
-    <>
-      <div className="spatial-bar">
-        <div className={`spatial-topics ${expanded ? 'expanded' : ''}`} role="group" aria-label="按主题筛选">
-          {shown.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              className={`spatial-topic ${t.status === 'paused' ? 'paused' : ''}`}
-              aria-pressed={topic === t.id}
-              onClick={() => setTopic(topic === t.id ? null : t.id)}
-            >
-              <b title={t.title}>{t.title}</b>
-              <span>
-                已学 {t.learned}/{t.total - t.excluded}
-                {t.due > 0 && <em> · {t.due} 个到期</em>}
-                {t.status === 'paused' && ' · 已暂停'}
-              </span>
-            </button>
-          ))}
-          {topics.length > VISIBLE && (
-            <button type="button" className="spatial-topic more" onClick={() => setExpanded(!expanded)}>
-              {expanded ? '收起' : `+${topics.length - VISIBLE}`}
-            </button>
-          )}
-        </div>
-        <form
-          className="spatial-search"
-          onSubmit={(e) => {
-            e.preventDefault();
-            search();
-          }}
-        >
-          <input value={query} onChange={(e) => setQuery(e.target.value)} list="spatial-targets" placeholder="搜索知识点或领域" aria-label="搜索知识点或领域" />
-          <datalist id="spatial-targets">
-            {targets.map((t) => (
-              <option key={t.id} value={t.name} />
-            ))}
-          </datalist>
-        </form>
-      </div>
-      <div className="grid top">
-        <div style={{ gridColumn: pointId ? '1 / 9' : '1 / -1', gridRow: 1 }}>
-          <SpatialMap
-            map={map}
-            selectedPointId={pointId}
-            topicFilter={topic}
-            focus={focus}
-            onSelectPoint={(id) => navigate(id ? { name: 'map', pointId: id } : { name: 'map' })}
-          />
-        </div>
-        {pointId && (
-          <aside className="span-4 rail" style={{ gridColumn: '9 / -1', gridRow: 1 }}>
-            <PointPanel key={pointId} pointId={pointId} map={map} onChanged={onChanged} />
-          </aside>
-        )}
-      </div>
-    </>
-  );
-}
-
-function summaryLine(map: CognitiveMap, learned: number, total: number): string {
+export function summaryLine(map: CognitiveMap, learned: number, total: number): string {
   const edge = map.topics.reduce((n, t) => n + t.edge, 0);
   const due = map.topics.reduce((n, t) => n + t.due, 0);
   const parts = [`已学会 ${learned} / ${total} 个知识点`, due > 0 ? `今天要复习 ${due} 个` : '今天没有到期的复习', `下一步可学 ${edge} 个`];
@@ -376,8 +273,8 @@ function PointCard({ point, selected }: { point: MapPoint; selected: boolean }) 
   );
 }
 
-/** 知识点详情：掌握阶段、下次复习、联结、全部作答留档，可重新学习 */
-function PointPanel({ pointId, map, onChanged }: { pointId: string; map: CognitiveMap; onChanged: () => void }) {
+/** 知识点详情：掌握阶段、下次复习、联结、全部作答留档，可重新学习；认知地图和认知星图共用，closeTo 是“收起”回到的页面 */
+export function PointPanel({ pointId, map, onChanged, closeTo }: { pointId: string; map: CognitiveMap; onChanged: () => void; closeTo: Route }) {
   const detail = useResource(() => api.point(pointId), [pointId]);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -422,7 +319,7 @@ function PointPanel({ pointId, map, onChanged }: { pointId: string; map: Cogniti
     <>
     <SelectionToAsk scope=".point-panel" onQuote={(text) => askRef.current?.quote(text)} />
     <section className="panel white point-panel" aria-labelledby="point-title">
-      <a className="back-link" href={routeHash({ name: 'map' })}>
+      <a className="back-link" href={routeHash(closeTo)}>
         <Icon name="back" />
         收起
       </a>

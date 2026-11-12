@@ -14,6 +14,8 @@ describe('页面地址', () => {
       { name: 'learn' },
       { name: 'map' },
       { name: 'map', pointId: 'p1' },
+      { name: 'starmap' },
+      { name: 'starmap', pointId: 'p1' },
       { name: 'topic', topicId: 't1' },
       { name: 'topic-draft', draftId: 'draft-1' },
       { name: 'library' },

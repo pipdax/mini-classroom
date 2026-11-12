@@ -23,7 +23,7 @@ const IDLE_FRAME_MS = 100;
 const STATUS_TEXT = { future: '未来要学', learning: '在学', learned: '已学' } as const;
 
 /**
- * 认知地图的空间视图：领域是嵌套的星云，知识点是星。
+ * 认知星图：领域是嵌套的星云，知识点是星。
  * 交互时满帧绘制，空闲 4 秒后降到约 10 帧，页面在后台时浏览器自动停止绘制；
  * 系统设置了“减少动态效果”时只在交互时重绘。
  */
@@ -276,7 +276,7 @@ export function SpatialMap({ map, selectedPointId, topicFilter, focus, onSelectP
 
   return (
     <div ref={boxRef} className="spatial-map" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerLeave={onPointerLeave}>
-      <canvas ref={baseRef} aria-label="认知地图空间视图" role="img" />
+      <canvas ref={baseRef} aria-label="认知星图" role="img" />
       <canvas ref={topRef} aria-hidden="true" className="spatial-top" />
       {tip && (
         <div className="spatial-tip" style={{ left: tip.x + 14, top: tip.y + 14 }}>

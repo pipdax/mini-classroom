@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { type Session, type Topic, api } from './api';
 import { Icon, type IconName, Mark } from './components/Icon';
 import { useResource } from './hooks';
@@ -12,6 +12,7 @@ import { LibraryScreen } from './screens/LibraryScreen';
 import { MapScreen } from './screens/MapScreen';
 import { PersonalizationScreen } from './screens/PersonalizationScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
+import { StarMapScreen } from './screens/StarMapScreen';
 import { TodayScreen } from './screens/TodayScreen';
 import { TopicScreen } from './screens/TopicScreen';
 import { TopicPlanningScreen } from './screens/TopicPlanningScreen';
@@ -22,6 +23,7 @@ const NAV: { route: Route; label: string; icon: IconName }[] = [
   { route: { name: 'today' }, label: '今天', icon: 'today' },
   { route: { name: 'history' }, label: '历史课程', icon: 'history' },
   { route: { name: 'map' }, label: '认知地图', icon: 'map' },
+  { route: { name: 'starmap' }, label: '认知星图', icon: 'stars' },
   { route: { name: 'library' }, label: '速查表与导出', icon: 'library' },
 ];
 
@@ -36,6 +38,7 @@ const TITLES: Record<Route['name'], string> = {
   history: '历史课程',
   learn: '微课堂',
   map: '认知地图',
+  starmap: '认知星图',
   topic: '学习主题',
   'topic-draft': '明确学习目标',
   library: '速查表与导出',
@@ -56,6 +59,8 @@ export function App() {
 
   // 回看页独立展示完整内容，没有侧栏
   if (route.name === 'review') return <DayReviewPage day={route.day} topicId={route.topicId} />;
+  // 认知星图占满整个窗口，侧栏收进左上角的下拉菜单
+  if (route.name === 'starmap') return <StarMapScreen pointId={route.pointId} menu={<NavDropdown route={route} topics={topics.data ?? []} />} />;
 
   const startSession = (next: Session, notice?: string) => {
     setSession({ session: next, notice });
@@ -123,6 +128,55 @@ export function App() {
 function isCurrent(route: Route, target: Route): boolean {
   if (target.name === 'today') return route.name === 'today' || route.name === 'learn';
   return route.name === target.name;
+}
+
+/** 全屏页面用的下拉菜单：内容与侧栏相同，点外面或按 Esc 收起 */
+function NavDropdown({ route, topics }: { route: Route; topics: Topic[] }) {
+  const [open, setOpen] = useState(false);
+  const boxRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => setOpen(false), [route]);
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (!boxRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div className="nav-dropdown" ref={boxRef}>
+      <button type="button" className="icon-btn" aria-label="菜单" title="菜单" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name="menu" />
+      </button>
+      {open && (
+        <nav className="nav-dropdown-panel" aria-label="主导航">
+          {NAV.map((item) => (
+            <a key={item.label} className="nav-item" href={routeHash(item.route)} aria-current={isCurrent(route, item.route) ? 'page' : undefined} onClick={() => setOpen(false)}>
+              <Icon name={item.icon} />
+              {item.label}
+            </a>
+          ))}
+          <TopicNav topics={topics} route={route} />
+          <div className="nav-dropdown-divider" />
+          {PREFERENCES_NAV.map((item) => (
+            <a key={item.label} className="nav-item" href={routeHash(item.route)} onClick={() => setOpen(false)}>
+              <Icon name={item.icon} />
+              {item.label}
+            </a>
+          ))}
+        </nav>
+      )}
+    </div>
+  );
 }
 
 const PLACEMENT_STATE: Record<string, string> = { pending: '待摸底', preparing: '准备摸底', testing: '摸底中' };

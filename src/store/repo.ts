@@ -79,6 +79,8 @@ export interface PointInfo extends GraphPoint {
   partOfIds: string[];
   /** 来源：骨架图谱、拆解、从提问中加入 */
   origin: 'graph' | 'decomposed' | 'asked';
+  /** 领域归属，为空表示未归类 */
+  domainId: string | null;
 }
 
 /**
@@ -104,6 +106,7 @@ export function loadPoints(db: Executor): PointInfo[] {
     learnable: topic.status === 'active' && (topic.placementStatus === 'done' || topic.placementStatus === 'skipped'),
     decomposed: point.origin === 'decomposed',
     origin: point.origin,
+    domainId: point.domainId,
     title: point.title,
     summary: point.summary,
     prerequisiteIds: allRelations.filter((r) => r.type === 'prerequisite' && r.toId === point.id).map((r) => r.fromId),

@@ -34,6 +34,20 @@ export const topicDrafts = sqliteTable('topic_drafts', {
   updatedAt: timestamp('updated_at').notNull(),
 });
 
+/**
+ * 领域：跨所有学习主题的领域树上的一个节点，与用户掌握情况无关。
+ * 名字可改，身份不变；candidates 是首次形成时的候选名称，按推荐度排序。
+ */
+export const domains = sqliteTable('domains', {
+  id: text('id').primaryKey(),
+  // 顶层领域为空
+  parentId: text('parent_id'),
+  name: text('name').notNull(),
+  candidates: text('candidates', { mode: 'json' }).$type<string[]>().notNull(),
+  // 也是空间视图里的稳定排序依据：先形成的领域排在前面
+  createdAt: timestamp('created_at').notNull(),
+});
+
 /** 知识点：系统中只存一份 */
 export const knowledgePoints = sqliteTable('knowledge_points', {
   id: text('id').primaryKey(),
@@ -45,6 +59,9 @@ export const knowledgePoints = sqliteTable('knowledge_points', {
   // graph：骨架图谱生成的；decomposed：某个知识点反复失败时拆解出的更基础的前置知识点；
   // asked：从学习时的提问里整理出、用户确认加入的知识点
   origin: text('origin', { enum: ['graph', 'decomposed', 'asked'] }).notNull().default('graph'),
+  // 领域归属：AI 归类后立即生效；用户确认或指定后锁定，AI 不再改动。为空表示未归类
+  domainId: text('domain_id').references(() => domains.id),
+  domainLocked: integer('domain_locked', { mode: 'boolean' }).notNull().default(false),
 });
 
 /**
@@ -187,6 +204,9 @@ export const existingKnowledge = sqliteTable('existing_knowledge', {
   topicId: text('topic_id'),
   text: text('text').notNull(),
   createdAt: timestamp('created_at').notNull(),
+  // 领域归属，规则同知识点
+  domainId: text('domain_id').references(() => domains.id),
+  domainLocked: integer('domain_locked', { mode: 'boolean' }).notNull().default(false),
 });
 
 /** 联结：用户在练习中用自己的话说明两个知识的关系，经 AI 认可后形成 */

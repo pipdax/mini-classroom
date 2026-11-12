@@ -1,15 +1,15 @@
 import { randomUUID } from 'node:crypto';
-import { type SQL, and, asc, desc, eq, gte, inArray, isNull, lt, or } from 'drizzle-orm';
+import { type SQL, and, asc, desc, eq, gte, inArray, isNull, lt, max, or } from 'drizzle-orm';
 import { chunksOf } from '../domain/chunks';
 import { masteryOf } from '../domain/mastery';
 import { cognitiveEdge } from '../domain/edge';
-import { type Stage, UNLEARNED, hasLearned, isDue, needsDecomposition, relearn, reviewCompleted, reviewDueAt } from '../domain/memory';
+import { type Stage, UNLEARNED, hasLearned, isDue, needsDecomposition, relearn, retrievability, reviewCompleted, reviewDueAt } from '../domain/memory';
 import type { Settings } from '../settings';
 import type { CheatsheetScope } from '../jobs/handlers';
 import { enqueue } from '../jobs/queue';
 import type { Db } from '../store/db';
 import { getTopic, loadExistingKnowledge, loadPoints, loadStates, saveState, wasDecomposed } from '../store/repo';
-import { attempts, cheatsheets, connections, existingKnowledge, items, knowledgePoints, memoryStates, relations, sessionItems, sessions, topics } from '../store/schema';
+import { attempts, cheatsheets, connections, domains, existingKnowledge, items, knowledgePoints, memoryStates, relations, sessionItems, sessions, topics } from '../store/schema';
 import { LearningError, dayFormatter, dayRange, formLabel, itemBody, toRecord } from './views';
 
 export interface KnowledgeDeps {
@@ -42,6 +42,17 @@ export function createKnowledge({ db, settings }: KnowledgeDeps) {
     const compositions = db.select().from(relations).where(eq(relations.type, 'composition')).all();
     const known = loadExistingKnowledge(db);
     const allTopics = db.select().from(topics).orderBy(asc(topics.createdAt)).all();
+    // 每个主题最近一次作答的时间：空间视图的主题卡片按它排序
+    const lastStudied = new Map(
+      db
+        .select({ topicId: knowledgePoints.topicId, at: max(attempts.createdAt) })
+        .from(attempts)
+        .innerJoin(items, eq(attempts.itemId, items.id))
+        .innerJoin(knowledgePoints, eq(items.knowledgePointId, knowledgePoints.id))
+        .groupBy(knowledgePoints.topicId)
+        .all()
+        .map((r) => [r.topicId, r.at]),
+    );
 
     return {
       generatedAt: now,
@@ -54,6 +65,7 @@ export function createKnowledge({ db, settings }: KnowledgeDeps) {
           learned: own.filter((p) => hasLearned(stageOf(p.id))).length,
           edge: own.filter((p) => edgeIds.has(p.id)).length,
           due: own.filter((p) => !p.excluded && isDue(states.get(p.id) ?? UNLEARNED, now, intensity)).length,
+          lastStudiedAt: lastStudied.get(t.id) ?? null,
         };
       }),
       points: points
@@ -76,6 +88,10 @@ export function createKnowledge({ db, settings }: KnowledgeDeps) {
             origin: p.origin,
             nextReviewAt: p.excluded ? null : reviewDueAt(state, intensity),
             reviewCompleted: !p.excluded && reviewCompleted(state, intensity),
+            // 空间视图用：此刻是否到期、此刻还记得的概率（没有复习卡片时为空）
+            due: !p.excluded && isDue(state, now, intensity),
+            retrievability: state.card ? retrievability(state.card, now) : null,
+            domainId: p.domainId,
             prerequisiteIds: p.prerequisiteIds,
             confusableIds: p.confusableIds,
             partOfIds: p.partOfIds,
@@ -98,6 +114,8 @@ export function createKnowledge({ db, settings }: KnowledgeDeps) {
           createdAt: c.createdAt,
         })),
       existingKnowledge: known,
+      // 领域树：按形成先后排列，空间视图据此稳定布局
+      domains: db.select().from(domains).orderBy(asc(domains.createdAt), asc(domains.id)).all(),
     };
   }
 

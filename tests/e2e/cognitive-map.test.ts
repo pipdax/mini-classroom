@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
 import { enqueue } from '../../src/jobs/queue';
+import { domains, knowledgePoints } from '../../src/store/schema';
 import { GRAPH, MCQ } from '../fixtures/fake-model';
 import { createHarness } from '../fixtures/harness';
 
@@ -62,6 +64,36 @@ describe('认知地图', () => {
     expect(byTitle('知识点 0')).toMatchObject({ stage: 'unlearned', onEdge: false, fog: true, summary: '要掌握的内容' });
     expect(byTitle('知识点 1')).toMatchObject({ stage: 'unlearned', onEdge: true, fog: false });
     expect((await detail('知识点 1')).records).toEqual([]);
+  });
+
+  it('空间视图所需：主题带最近学习时间，知识点带此刻是否到期、此刻还记得的概率和领域归属', async () => {
+    const { map, byTitle } = await afterFirstSession();
+    expect(map.topics[0].lastStudiedAt).toEqual(expect.any(String));
+    // 刚答对：已有复习卡片，此刻记得的概率接近 1，还没到期
+    const union = byTitle('联合类型');
+    expect(union.due).toBe(false);
+    expect(union.retrievability).toBeGreaterThan(0.9);
+    expect(union.retrievability).toBeLessThanOrEqual(1);
+    // 没有复习卡片的（理解阶段、未学）没有这个值
+    expect(byTitle('unknown 类型收窄').retrievability).toBeNull();
+    // 还没有领域树时，全部未归类
+    expect(map.domains).toEqual([]);
+    expect(map.points.every((p: any) => p.domainId === null)).toBe(true);
+  });
+
+  it('领域按形成先后返回，知识点和已有知识带各自的领域归属', async () => {
+    const harness = await afterFirstSession();
+    const { db } = harness;
+    const later = new Date('2026-11-02T00:00:00Z');
+    const earlier = new Date('2026-11-01T00:00:00Z');
+    db.insert(domains).values({ id: 'child', parentId: 'top', name: '类型系统', candidates: ['类型系统', '类型', '类型基础'], createdAt: later }).run();
+    db.insert(domains).values({ id: 'top', parentId: null, name: '编程语言', candidates: ['编程语言', '语言', '程序设计'], createdAt: earlier }).run();
+    const union = harness.byTitle('联合类型');
+    db.update(knowledgePoints).set({ domainId: 'child', domainLocked: true }).where(eq(knowledgePoints.id, union.id)).run();
+    const map = (await harness.call('GET', '/api/map')).body;
+    expect(map.domains.map((d: any) => [d.id, d.parentId, d.name])).toEqual([['top', null, '编程语言'], ['child', 'top', '类型系统']]);
+    expect(map.domains[0].candidates).toEqual(['编程语言', '语言', '程序设计']);
+    expect(map.points.find((p: any) => p.id === union.id).domainId).toBe('child');
   });
 
   it('知识点不存在时返回 404', async () => {

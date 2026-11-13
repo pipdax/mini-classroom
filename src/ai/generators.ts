@@ -6,8 +6,6 @@ import {
   AppealVerdictSchema,
   CheatsheetSchema,
   domainClassificationSchema,
-  type ConnectionGrade,
-  ConnectionGradeSchema,
   type Decomposition,
   type DomainClassification,
   DecompositionSchema,
@@ -264,37 +262,6 @@ ${FEEDBACK_RULES}`,
   });
 }
 
-/** 批改联结练习：学习者用自己的话说明两个知识之间的关系 */
-export function gradeConnection(
-  model: StructuredModel,
-  ctx: { topicTitle: string; title: string; summary: string; partner: string },
-  prompt: string,
-  answer: string,
-): Promise<ConnectionGrade> {
-  return model.generate({
-    name: 'connection_grade',
-    schema: ConnectionGradeSchema,
-    system: SYSTEM,
-    prompt: `学习者刚学完一个知识点，被要求用自己的话说明它和另一个知识之间的关系。请判断这段说明是否成立。
-
-学习主题：${ctx.topicTitle}
-刚学的知识点：${ctx.title}（${ctx.summary}）
-另一个知识：${ctx.partner}
-题目：${prompt}
-
-学习者的说明：
-"""
-${answer}
-"""
-
-判定规则：
-- 说明中两者的关系说对了（谁是谁的前提、谁是谁的一部分、有什么异同、什么时候用哪个，说对其中一种即可），且没有错误说法，accepted 为 true。不要求完整，只要求正确。
-- 关系说错、把两者混为一谈，或者只复述了其中一个知识点而没有说关系，accepted 为 false。
-- relation：用一句话概括两者真正的关系（不超过 30 字），无论是否认可都要写。
-${FEEDBACK_RULES}`,
-  });
-}
-
 /** 申诉：学习者对批改有异议，重新判定 */
 export function judgeAppeal(
   model: StructuredModel,
@@ -396,14 +363,13 @@ ${positions.join('\n')}`,
   });
 }
 
-/** 生成速查表：只依据给出的知识点、易混对比和学习者的联结原话 */
+/** 生成速查表：只依据给出的知识点和易混对比 */
 export async function generateCheatsheet(
   model: StructuredModel,
   input: {
     scopeTitle: string;
     points: { title: string; summary: string; topicTitle: string; explanation: string | null }[];
     confusablePairs: [string, string][];
-    connections: { from: string; to: string; quote: string }[];
   },
 ): Promise<string> {
   const { markdown } = await model.generate({
@@ -417,14 +383,10 @@ ${input.points.map((p) => `### ${p.title}（${p.topicTitle}）\n${p.summary}\n${
 
 易混知识点对：${input.confusablePairs.length ? input.confusablePairs.map(([a, b]) => `${a} / ${b}`).join('；') : '无'}
 
-学习者自己建立的联结（保留原话）：
-${input.connections.length ? input.connections.map((c) => `- ${c.from} ↔ ${c.to}：「${c.quote}」`).join('\n') : '无'}
-
 要求：
 - 以一级标题写速查表名称，按主题和组成关系分组，每个知识点用二级或三级标题。
 - 每个知识点 2~5 行：一句话是什么、最常用的写法或做法（代码题给最小代码片段）、最容易错的地方。
 - 每组易混知识点给一张对比表。
-- 学习者的联结原话放在相关知识点下，用引用块标出"我的理解"。
 - 只写给出的知识点，不扩展新内容。`,
   });
   return markdown;

@@ -25,7 +25,7 @@ function LibraryHome() {
       <div className="title-row">
         <div>
           <h1>速查表与导出</h1>
-          <p className="sub">速查表由 AI 按你选的范围整理，带上易混对比和你自己建立的联结；导出的 Markdown 只供你自己使用。</p>
+          <p className="sub">速查表由 AI 按你选的范围整理，带上易混对比；导出的 Markdown 只供你自己使用。</p>
         </div>
       </div>
       <div className="grid top">

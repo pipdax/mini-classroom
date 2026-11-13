@@ -14,7 +14,7 @@ import { type Route, navigate, routeHash } from '../router';
 /**
  * 认知地图要回答：我掌握到哪了？下一步能学什么？
  * 注意力顺序：结论（已学会多少）→ 接下来（今天要复习的、下一步可学的，能直接去学）→ 全图（按主题的知识点卡片，
- * 图例就在卡片上方）→ 辅助内容（联结、已有知识）。点开知识点时，详情在右侧，地图让出位置。
+ * 图例就在卡片上方）→ 辅助内容（已有知识）。点开知识点时，详情在右侧，地图让出位置。
  */
 export function MapScreen({ pointId }: { pointId?: string }) {
   const map = useResource(() => api.map(), []);
@@ -78,10 +78,7 @@ export function MapScreen({ pointId }: { pointId?: string }) {
           </div>
           {!pointId && !excludedOnly && (
             <div className="grid top section-gap">
-              <div className="span-6">
-                <Connections map={data} />
-              </div>
-              <div className="span-6">
+              <div className="span-12">
                 <ExistingKnowledge map={data} onChanged={map.reload} />
               </div>
             </div>
@@ -274,7 +271,7 @@ function PointCard({ point, selected }: { point: MapPoint; selected: boolean }) 
   );
 }
 
-/** 知识点详情：掌握阶段、下次复习、联结、全部作答留档，可重新学习；认知地图和认知星图共用，closeTo 是“收起”回到的页面 */
+/** 知识点详情：掌握阶段、下次复习、全部作答留档，可重新学习；认知地图和认知星图共用，closeTo 是“收起”回到的页面 */
 export function PointPanel({ pointId, map, onChanged, closeTo }: { pointId: string; map: CognitiveMap; onChanged: () => void; closeTo: Route }) {
   const detail = useResource(() => api.point(pointId), [pointId]);
   const [message, setMessage] = useState('');
@@ -282,7 +279,6 @@ export function PointPanel({ pointId, map, onChanged, closeTo }: { pointId: stri
   const [changing, setChanging] = useState(false);
   const point = map.points.find((p) => p.id === pointId);
   const byId = new Map(map.points.map((p) => [p.id, p]));
-  const links = map.connections.filter((c) => c.fromPointId === pointId || c.toPointId === pointId);
   const lastLesson = detail.data ? detail.data.records.map((r) => r.kind).lastIndexOf('lesson') : -1;
   const askRef = useRef<AskPanelHandle>(null);
   // 和 AI 商量领域归属：下方的提问面板换成商量模式，采用或结束后换回来
@@ -375,26 +371,6 @@ export function PointPanel({ pointId, map, onChanged, closeTo }: { pointId: stri
             />
           )}
 
-          {links.length > 0 && (
-            <div style={{ marginTop: 20 }}>
-              <h3 className="small muted" style={{ marginBottom: 8 }}>
-                联结
-              </h3>
-              <div className="rows">
-                {links.map((c) => (
-                  <div key={c.id} className="row-card" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
-                    <span className="row-title">
-                      {byId.get(c.fromPointId)?.title} ↔ {c.toPointId ? byId.get(c.toPointId)?.title : c.toExisting?.text}
-                    </span>
-                    <span className="reading" style={{ fontSize: 14 }}>
-                      <blockquote style={{ margin: '6px 0 0' }}>{c.quote}</blockquote>
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
           <div style={{ marginTop: 24 }}>
             <h3 className="small muted" style={{ marginBottom: 4 }}>
               作答留档 · {detail.data.records.length} 次
@@ -434,33 +410,6 @@ export function PointPanel({ pointId, map, onChanged, closeTo }: { pointId: stri
       <AskPanel key="ask" ref={askRef} scope={{ pointId }} contextTitle={point?.title ?? detail.data?.title ?? ''} />
     )}
     </>
-  );
-}
-
-function Connections({ map }: { map: CognitiveMap }) {
-  const byId = new Map(map.points.map((p) => [p.id, p]));
-  const shown = map.connections.slice(0, 5);
-  return (
-    <section className="panel" aria-labelledby="links-title">
-      <header>
-        <h2 id="links-title">
-          联结 <span className="chip">{map.connections.length}</span>
-        </h2>
-      </header>
-      {shown.length === 0 && <p className="muted">每学一个新知识点，会请你用自己的话把它和已经会的联系起来，成立的联结记在这里。</p>}
-      <div className="rows">
-        {shown.map((c) => (
-          <a key={c.id} className="row-card" href={routeHash({ name: 'map', pointId: c.fromPointId })} style={{ flexDirection: 'column', alignItems: 'stretch' }}>
-            <span className="row-title">
-              {byId.get(c.fromPointId)?.title} ↔ {c.toPointId ? byId.get(c.toPointId)?.title : c.toExisting?.text}
-            </span>
-            <span className="row-sub" style={{ whiteSpace: 'normal' }}>
-              「{c.quote}」
-            </span>
-          </a>
-        ))}
-      </div>
-    </section>
   );
 }
 

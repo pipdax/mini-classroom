@@ -8,8 +8,8 @@ import { ERROR_LABEL, OPTION_LETTERS, PURPOSE_LABEL } from '../labels';
 import { RichMarkdown } from '../RichMarkdown';
 import { navigate, routeHash } from '../router';
 
-/** 作答结果；联结练习另带 AI 对两者关系的一句话概括 */
-type Result = NonNullable<SessionItem['attempt']> & { relation?: string | null };
+/** 作答结果 */
+type Result = NonNullable<SessionItem['attempt']>;
 
 /**
  * 学习中的一节：一次只展示一项，答完再进入下一项。
@@ -236,10 +236,9 @@ function ItemView(props: {
         errorType: r.errorType,
         feedback: r.feedback,
         needsRating: r.needsRating,
-        reveal: 'relation' in r.reveal ? null : r.reveal,
+        reveal: r.reveal,
         appeal: null,
         voided: false,
-        relation: 'relation' in r.reveal ? r.reveal.relation : null,
       });
     } catch (e) {
       setError((e as Error).message);
@@ -279,18 +278,18 @@ function ItemView(props: {
     return () => window.removeEventListener('keydown', onKey);
   });
   const answerIndex = result?.reveal && 'answerIndex' in result.reveal ? (result.reveal.answerIndex ?? null) : null;
-  const submittable = item.kind === 'connection' ? draft.text.trim().length > 0 : question ? canSubmit(question, draft) : false;
+  const submittable = question ? canSubmit(question, draft) : false;
   submittableRef.current = submittable;
 
   return (
     <article>
       <header className="item-head">
         <h1 ref={titleRef} tabIndex={-1}>
-          {item.kind === 'connection' ? `把「${item.title}」和已经会的联系起来` : item.title}
+          {item.title}
         </h1>
         <span>{position}</span>
         <span>· {item.topicTitle}</span>
-        {item.kind !== 'connection' && <span>· {item.formLabel}</span>}
+        <span>· {item.formLabel}</span>
       </header>
       <p className="task">
         <span className={`pill ${item.purpose === 'new' ? 'accent' : ''}`}>{PURPOSE_LABEL[item.purpose]}</span>
@@ -314,26 +313,6 @@ function ItemView(props: {
           )}
           {item.steps && <Steps steps={item.steps} onDone={() => setReady(true)} />}
         </div>
-      )}
-
-      {ready && item.connection && (
-        <section className="question" aria-labelledby="answer-title" ref={answerRef}>
-          <h2 id="answer-title" className="answer-title">
-            答题 <span className="muted">用自己的话写，一两句话就够</span>
-          </h2>
-          <div className="question-stem reading">
-            <p>{item.connection.prompt}</p>
-          </div>
-          <textarea
-            className="textarea"
-            rows={4}
-            value={draft.text}
-            disabled={!!result || submitting || busy}
-            placeholder="用你自己的话写，一两句话就够"
-            aria-label="联结练习的作答"
-            onChange={(e) => setDraft({ ...draft, text: e.target.value })}
-          />
-        </section>
       )}
 
       {ready && question && (
@@ -370,7 +349,6 @@ const TASK: Record<SessionItem['purpose'], string> = {
   contrast: '上次把它和易混的概念搞混了，这次并排对比着讲。',
   review: '隔了一段时间，不看资料，凭记忆回答。',
   spot_check: '摸底时推断你已经会了，答一道题确认一下。',
-  connection: '用自己的话把刚学的和已经会的联系起来，成立就记进认知地图。',
 };
 
 function taskOf(item: SessionItem): string {
@@ -473,7 +451,6 @@ function ResultView(props: {
   const [reason, setReason] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
-  const relation = result.relation;
 
   async function rate(selfRating: 'hard' | 'good' | 'easy') {
     if (busy) return;
@@ -512,18 +489,13 @@ function ResultView(props: {
     }
   }
 
-  const isConnection = item.kind === 'connection';
-  const verdict = isConnection
-    ? result.correct
-      ? '这条联结成立，已记入认知地图'
-      : '这条联结还不成立，没有记入认知地图'
-    : result.voided
-      ? '这道题已作废，不计入记忆'
-      : result.correct
-        ? '答对了'
-        : unknown
-          ? '不知道也没关系，看看解析'
-          : `答错了 · ${result.errorType ? ERROR_LABEL[result.errorType] : ''}`;
+  const verdict = result.voided
+    ? '这道题已作废，不计入记忆'
+    : result.correct
+      ? '答对了'
+      : unknown
+        ? '不知道也没关系，看看解析'
+        : `答错了 · ${result.errorType ? ERROR_LABEL[result.errorType] : ''}`;
 
   // 结果出现时滚进视线，注意力落在判定上
   const resultRef = useRef<HTMLDivElement>(null);
@@ -558,7 +530,6 @@ function ResultView(props: {
           <RichMarkdown>{result.feedback}</RichMarkdown>
         </div>
       )}
-      {relation && <p className="muted" style={{ marginTop: 8 }}>两者的关系：{relation}</p>}
       {result.reveal && 'referenceAnswer' in result.reveal && result.reveal.referenceAnswer && (
         <details open={!result.correct}>
           <summary>参考答案（只作对照，不是唯一标准）</summary>
@@ -617,7 +588,7 @@ function ResultView(props: {
 
       {error && <p className="error-text" role="alert">{error}</p>}
 
-      {!isConnection && !unknown && !result.correct && !result.voided && !result.appeal && !appealing && (
+      {!unknown && !result.correct && !result.voided && !result.appeal && !appealing && (
         <button type="button" className="secondary-link" onClick={() => setAppealing(true)} disabled={busy}>
           觉得判错了？申诉
         </button>
@@ -629,9 +600,8 @@ function ResultView(props: {
 /** 这一节完成：小结；右侧是本节新学知识点的领域归属确认，以及到期时的主题回访 */
 function FinishView(props: { result: FinishResult; session: Session; results: Record<string, Result>; onLeave: () => void }) {
   const { result, session, results, onLeave } = props;
-  const graded = session.items.filter((i) => i.kind !== 'connection' && results[i.id] && !results[i.id]!.voided);
+  const graded = session.items.filter((i) => results[i.id] && !results[i.id]!.voided);
   const correct = graded.filter((i) => results[i.id]!.correct).length;
-  const links = session.items.filter((i) => i.kind === 'connection' && results[i.id]?.correct).length;
   const [revisitDone, setRevisitDone] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
 
@@ -647,12 +617,12 @@ function FinishView(props: { result: FinishResult; session: Session; results: Re
           这一节学完了。
         </h1>
         <p className="greeting-sub">
-          答对 {correct} / {graded.length} 项{links > 0 ? `，新建了 ${links} 条联结` : ''}。下一节正在后台准备，到时打开即可。
+          答对 {correct} / {graded.length} 项。下一节正在后台准备，到时打开即可。
         </p>
         <div className="rows" style={{ marginTop: 24 }}>
           {session.items.map((item) => {
             const r = results[item.id];
-            const text = !r ? (item.excluded ? '不学' : '没做') : r.voided ? '作废' : item.kind === 'connection' ? (r.correct ? '联结成立' : '联结不成立') : r.correct ? '答对' : '答错';
+            const text = !r ? (item.excluded ? '不学' : '没做') : r.voided ? '作废' : r.correct ? '答对' : '答错';
             return (
               <a key={item.id} className="row-card" href={routeHash({ name: 'map', pointId: item.knowledgePointId })}>
                 <span className="pill">{PURPOSE_LABEL[item.purpose]}</span>

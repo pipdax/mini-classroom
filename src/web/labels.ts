@@ -18,7 +18,6 @@ export const PURPOSE_LABEL: Record<ItemPurpose, string> = {
   contrast: '对比讲解',
   review: '复习',
   spot_check: '抽查',
-  connection: '联结练习',
 };
 
 export const ERROR_LABEL = { misconception: '误解', forgetting: '遗忘' } as const;

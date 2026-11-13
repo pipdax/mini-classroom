@@ -1,6 +1,6 @@
 import { FORM_INFO, type Form } from '../domain/forms';
 import { type MemoryState, reviveCard } from '../domain/memory';
-import type { ConnectionContent, LessonContent, Question, ReviewContent } from '../shared/content';
+import type { LessonContent, Question, ReviewContent } from '../shared/content';
 import type { attempts, items } from '../store/schema';
 
 export type ItemRow = typeof items.$inferSelect;
@@ -28,14 +28,11 @@ export class LearningError extends Error {
 }
 
 export function formLabel(form: string): string {
-  if (form === 'connection') return '联结练习';
   return FORM_INFO[form as Form]?.label ?? form;
 }
 
-export function questionOf(item: ItemRow): Question | null {
-  if (item.kind === 'lesson') return (item.content as LessonContent).check;
-  if (item.kind === 'review') return (item.content as ReviewContent).question;
-  return null;
+export function questionOf(item: ItemRow): Question {
+  return item.kind === 'lesson' ? (item.content as LessonContent).check : (item.content as ReviewContent).question;
 }
 
 /** 给前端看的题目：作答前不包含答案 */
@@ -64,20 +61,15 @@ export function reveal(question: Question) {
   return { referenceAnswer: question.referenceAnswer, keyPoints: question.keyPoints };
 }
 
-/** 一节里一项内容的展示部分：讲解、分步、预测、题目或联结练习 */
+/** 一节里一项内容的展示部分：讲解、分步、预测、题目 */
 export function itemBody(item: ItemRow) {
-  if (item.kind === 'connection') {
-    const content = item.content as ConnectionContent;
-    return { explanation: null, steps: null, predict: null, question: null, connection: { prompt: content.prompt, partner: content.partner.title } };
-  }
-  const question = questionOf(item)!;
+  const question = questionOf(item);
   const lesson = item.kind === 'lesson' ? (item.content as LessonContent) : null;
   return {
     explanation: lesson?.explanation ?? null,
     steps: lesson?.steps ?? null,
     predict: lesson?.predict ?? null,
     question: hideAnswer(question),
-    connection: null,
   };
 }
 
@@ -93,7 +85,6 @@ export function toRecord({ attempt, item }: { attempt: AttemptRow; item: ItemRow
     explanation: lesson?.explanation ?? null,
     steps: lesson?.steps ?? null,
     question: questionOf(item),
-    connection: item.kind === 'connection' ? (item.content as ConnectionContent) : null,
     answer: attempt.answer as Answer,
     correct: attempt.correct,
     errorType: attempt.errorType,

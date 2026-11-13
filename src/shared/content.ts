@@ -210,12 +210,6 @@ export interface ReviewContent {
   question: Question;
 }
 
-/** 联结练习：说明两个知识之间的关系，题目由代码按模板生成，不调用 AI */
-export interface ConnectionContent {
-  prompt: string;
-  partner: { kind: 'point' | 'existing'; id: string; title: string };
-}
-
 /** 批改结果 */
 export const GradeSchema = z
   .object({
@@ -226,16 +220,6 @@ export const GradeSchema = z
   .refine((g) => (g.correct ? g.errorType === null : g.errorType !== null), '答对时不应有错误类型，答错时必须给出错误类型');
 
 export type Grade = z.infer<typeof GradeSchema>;
-
-/** 联结练习的批改：认可时成为认知地图上的一条联结 */
-export const ConnectionGradeSchema = z.object({
-  accepted: z.boolean(),
-  /** 用一句话概括两者的关系，认可时显示在联结旁 */
-  relation: z.string(),
-  feedback: z.string(),
-});
-
-export type ConnectionGrade = z.infer<typeof ConnectionGradeSchema>;
 
 /**
  * 申诉的重新判定：

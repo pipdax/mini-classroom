@@ -10,7 +10,7 @@ import { requestClassification } from '../jobs/classify-domains';
 import { enqueue } from '../jobs/queue';
 import type { Db } from '../store/db';
 import { getTopic, loadExistingKnowledge, loadPoints, loadStates, saveState, wasDecomposed } from '../store/repo';
-import { attempts, cheatsheets, connections, domains, existingKnowledge, items, knowledgePoints, memoryStates, relations, sessionItems, sessions, topics } from '../store/schema';
+import { attempts, cheatsheets, domains, existingKnowledge, items, knowledgePoints, memoryStates, relations, sessionItems, sessions, topics } from '../store/schema';
 import { LearningError, dayFormatter, dayRange, formLabel, itemBody, toRecord } from './views';
 
 export interface KnowledgeDeps {
@@ -101,27 +101,13 @@ export function createKnowledge({ db, settings }: KnowledgeDeps) {
         }),
       chunks: chunksOf(new Map(points.map((p) => [p.id, stageOf(p.id)])), compositions)
         .filter((chunk) => !excludedIds.has(chunk.wholeId) && chunk.partIds.every((id) => !excludedIds.has(id))),
-      connections: db
-        .select()
-        .from(connections)
-        .orderBy(desc(connections.createdAt))
-        .all()
-        .map((c) => ({
-          id: c.id,
-          fromPointId: c.fromPointId,
-          toPointId: c.toPointId,
-          toExisting: c.toExistingId ? (known.find((k) => k.id === c.toExistingId) ?? null) : null,
-          quote: c.quote,
-          relation: c.relation,
-          createdAt: c.createdAt,
-        })),
       existingKnowledge: known,
       // 领域树：按形成先后排列，空间视图据此稳定布局
       domains: db.select().from(domains).orderBy(asc(domains.createdAt), asc(domains.id)).all(),
     };
   }
 
-  /** 一个知识点的详情：掌握阶段、全部作答留档（含申诉结果）、与它相关的联结 */
+  /** 一个知识点的详情：掌握阶段、全部作答留档（含申诉结果） */
   function pointDetail(pointId: string) {
     const intensity = settings().reviewIntensity;
     const point = loadPoints(db).find((p) => p.id === pointId);
@@ -286,10 +272,7 @@ export function createKnowledge({ db, settings }: KnowledgeDeps) {
     return { id, text };
   }
 
-  /** 删除已有知识：已经有联结挂在它上面时不能删，否则联结会失去一端 */
   function removeExistingKnowledge(id: string) {
-    const used = db.select({ id: connections.id }).from(connections).where(eq(connections.toExistingId, id)).get();
-    if (used) throw new LearningError('已经有联结挂在这条已有知识上，不能删除', 409);
     db.delete(existingKnowledge).where(eq(existingKnowledge.id, id)).run();
     return { ok: true };
   }
@@ -334,7 +317,7 @@ export function createKnowledge({ db, settings }: KnowledgeDeps) {
   // ---------- 导出 ----------
 
   /**
-   * 导出为 Markdown，只供用户本人使用：选定主题的知识点（含阶段、联结），可选附上作答记录和速查表。
+   * 导出为 Markdown，只供用户本人使用：选定主题的知识点（含阶段），可选附上作答记录和速查表。
    */
   function exportMarkdown(input: { topicIds: string[]; records: boolean; cheatsheetId?: string }, now: Date) {
     const intensity = settings().reviewIntensity;
@@ -342,9 +325,6 @@ export function createKnowledge({ db, settings }: KnowledgeDeps) {
     if (chosen.length === 0) throw new LearningError('请选择至少一个学习主题', 400);
     const points = loadPoints(db);
     const states = loadStates(db);
-    const byId = new Map(points.map((p) => [p.id, p]));
-    const known = new Map(loadExistingKnowledge(db).map((k) => [k.id, k.text]));
-    const links = db.select().from(connections).all();
     const lines: string[] = [`# 微课堂导出`, '', `导出时间：${now.toISOString().slice(0, 16).replace('T', ' ')}（UTC）`, ''];
 
     for (const topic of chosen) {
@@ -357,10 +337,6 @@ export function createKnowledge({ db, settings }: KnowledgeDeps) {
         const due = reviewDueAt(state, intensity);
         if (!p.excluded && reviewCompleted(state, intensity)) lines.push('- 复习安排：已完成轻量巩固');
         if (!p.excluded && due) lines.push(`- 下次复习：${due.toISOString().slice(0, 10)}`);
-        for (const c of links.filter((l) => l.fromPointId === p.id || l.toPointId === p.id)) {
-          const other = c.fromPointId === p.id ? (c.toPointId ? byId.get(c.toPointId)?.title : known.get(c.toExistingId ?? '')) : byId.get(c.fromPointId)?.title;
-          lines.push(`- 联结「${other ?? ''}」：${c.relation}`, `  > ${c.quote.replace(/\n/g, '\n  > ')}`);
-        }
         lines.push('');
         if (input.records) lines.push(...recordLines(p.id));
       }

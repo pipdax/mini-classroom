@@ -101,9 +101,9 @@ export const memoryStates = sqliteTable('memory_states', {
 export const items = sqliteTable('items', {
   id: text('id').primaryKey(),
   knowledgePointId: text('knowledge_point_id').notNull().references(() => knowledgePoints.id),
-  // lesson：讲解 + 当场小题；review：复习题；connection：联结练习（开始一节时按模板生成）
-  kind: text('kind', { enum: ['lesson', 'review', 'connection'] }).notNull(),
-  // lesson 为讲解形式，review 为题目形式，connection 为 connection
+  // lesson：讲解 + 当场小题；review：复习题
+  kind: text('kind', { enum: ['lesson', 'review'] }).notNull(),
+  // lesson 为讲解形式，review 为题目形式
   form: text('form').notNull(),
   // 题目形式：lesson 是当场小题的形式，review 与 form 相同
   questionForm: text('question_form').notNull(),
@@ -148,8 +148,8 @@ export const sessionItems = sqliteTable(
     sessionId: text('session_id').notNull().references(() => sessions.id),
     itemId: text('item_id').notNull().references(() => items.id),
     position: integer('position').notNull(),
-    // 这一项在本节中的用途，组装时确定：新学、重讲、对比讲解、复习、抽查、联结练习
-    purpose: text('purpose', { enum: ['new', 'advance', 'contrast', 'review', 'spot_check', 'connection'] }).notNull().default('new'),
+    // 这一项在本节中的用途，组装时确定：新学、重讲、对比讲解、复习、抽查
+    purpose: text('purpose', { enum: ['new', 'advance', 'contrast', 'review', 'spot_check'] }).notNull().default('new'),
   },
   (t) => [primaryKey({ columns: [t.sessionId, t.itemId] })],
 );
@@ -207,21 +207,6 @@ export const existingKnowledge = sqliteTable('existing_knowledge', {
   // 领域归属，规则同知识点
   domainId: text('domain_id').references(() => domains.id),
   domainLocked: integer('domain_locked', { mode: 'boolean' }).notNull().default(false),
-});
-
-/** 联结：用户在练习中用自己的话说明两个知识的关系，经 AI 认可后形成 */
-export const connections = sqliteTable('connections', {
-  id: text('id').primaryKey(),
-  fromPointId: text('from_point_id').notNull().references(() => knowledgePoints.id),
-  // 另一端是知识点或已有知识，二选一
-  toPointId: text('to_point_id').references(() => knowledgePoints.id),
-  toExistingId: text('to_existing_id').references(() => existingKnowledge.id),
-  // 用户原话
-  quote: text('quote').notNull(),
-  // AI 对关系的一句话概括
-  relation: text('relation').notNull(),
-  attemptId: text('attempt_id').notNull().references(() => attempts.id),
-  createdAt: timestamp('created_at').notNull(),
 });
 
 /** 摸底诊断：每个主题一份 */

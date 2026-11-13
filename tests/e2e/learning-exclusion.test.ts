@@ -7,14 +7,13 @@ import { createServices } from '../../src/server/services';
 import { settingsSource } from '../../src/settings';
 import { loadPoints, loadStates, saveState } from '../../src/store/repo';
 import { attempts, jobs, memoryStates, relations } from '../../src/store/schema';
-import { CORRECT_MARK, MCQ, START_MARK, createFakeModel } from '../fixtures/fake-model';
+import { MCQ, START_MARK, createFakeModel } from '../fixtures/fake-model';
 import { DAY1, createHarness } from '../fixtures/harness';
 
 type Harness = ReturnType<typeof createHarness>;
 
-async function started(withConnections = false) {
+async function started() {
   const harness = createHarness();
-  if (withConnections) await harness.call('POST', '/api/existing-knowledge', { text: '会写 JavaScript' });
   const topicId = await harness.startTopic();
   const session = (await harness.call('POST', '/api/sessions/next')).body.session;
   return { ...harness, topicId, session };
@@ -254,11 +253,11 @@ describe('知识点学习偏好', () => {
 });
 
 describe('课堂进行中切换不学', () => {
-  it('同一点的讲解与联结同时标记并停止作答，恢复后原课堂可以继续', async () => {
-    const h = await started(true);
+  it('设为不学的知识点在课堂里标记并停止作答，恢复后原课堂可以继续', async () => {
+    const h = await started();
     const pointId = h.session.items[0].knowledgePointId;
     const related = h.session.items.filter((item: any) => item.knowledgePointId === pointId);
-    expect(related.map((item: any) => item.kind)).toEqual(['lesson', 'connection']);
+    expect(related.map((item: any) => item.kind)).toEqual(['lesson']);
     const beforeState = loadStates(h.db).get(pointId);
     await setExcluded(h, pointId, true);
 
@@ -267,11 +266,10 @@ describe('课堂进行中切换不学', () => {
     expect(resumed.items.filter((item: any) => item.knowledgePointId === pointId).every((item: any) => item.excluded && item.attempt === null)).toBe(true);
     expect(resumed.items.filter((item: any) => item.knowledgePointId !== pointId).every((item: any) => item.excluded === false)).toBe(true);
     const preview = (await h.call('GET', '/api/sessions/preview')).body;
-    expect(preview.open.items.filter((item: any) => item.title === related[0].title)).toHaveLength(2);
+    expect(preview.open.items.filter((item: any) => item.title === related[0].title)).toHaveLength(1);
     expect(preview.open.items.filter((item: any) => item.title === related[0].title).every((item: any) => item.excluded && item.done)).toBe(true);
     for (const item of related) {
-      const answer = item.kind === 'connection' ? { text: `${CORRECT_MARK} 有关系` } : { choice: MCQ.answerIndex };
-      expect((await h.call('POST', '/api/attempts', { sessionId: h.session.id, itemId: item.id, answer })).status).toBe(409);
+      expect((await h.call('POST', '/api/attempts', { sessionId: h.session.id, itemId: item.id, answer: { choice: MCQ.answerIndex } })).status).toBe(409);
     }
     expect(h.db.select().from(attempts).all()).toEqual([]);
     expect(loadStates(h.db).get(pointId)).toEqual(beforeState);
@@ -280,8 +278,7 @@ describe('课堂进行中切换不学', () => {
     resumed = (await h.call('POST', '/api/sessions/next')).body.session;
     expect(resumed.items.filter((item: any) => item.knowledgePointId === pointId).every((item: any) => item.excluded === false)).toBe(true);
     for (const item of related) {
-      const answer = item.kind === 'connection' ? { text: `${CORRECT_MARK} 有关系` } : { choice: MCQ.answerIndex };
-      expect((await h.call('POST', '/api/attempts', { sessionId: h.session.id, itemId: item.id, answer })).status).toBe(201);
+      expect((await h.call('POST', '/api/attempts', { sessionId: h.session.id, itemId: item.id, answer: { choice: MCQ.answerIndex } })).status).toBe(201);
     }
   });
 
@@ -305,9 +302,10 @@ describe('课堂进行中切换不学', () => {
     expect(loadPoints(h.db).find((p) => p.id === item.knowledgePointId)?.excluded).toBe(true);
   });
 
-  it.each(['grade', 'connection_grade'])('模型 %s 批改期间设为不学，迟到的结果返回冲突且不写作答或联结', async (name) => {
-    const h = await started(true);
-    const item = h.session.items.find((entry: any) => name === 'grade' ? entry.question?.type === 'short_answer' : entry.kind === 'connection');
+  it('AI 批改期间设为不学，迟到的结果返回冲突且不写作答', async () => {
+    const name = 'grade';
+    const h = await started();
+    const item = h.session.items.find((entry: any) => entry.question?.type === 'short_answer');
     expect(item).toBeDefined();
     const before = loadStates(h.db);
     const fake = createFakeModel();
@@ -329,7 +327,7 @@ describe('课堂进行中切换不学', () => {
     const pending = app.request('/api/attempts', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sessionId: h.session.id, itemId: item.id, answer: { text: name === 'grade' ? '不记得了' : `${CORRECT_MARK} 有关系` } }),
+      body: JSON.stringify({ sessionId: h.session.id, itemId: item.id, answer: { text: '不记得了' } }),
     });
     await entered;
     try {
@@ -340,7 +338,6 @@ describe('课堂进行中切换不学', () => {
     expect((await pending).status).toBe(409);
     expect(h.db.select().from(attempts).all()).toEqual([]);
     expect(loadStates(h.db)).toEqual(before);
-    expect((await h.call('GET', '/api/map')).body.connections).toEqual([]);
   });
 });
 

@@ -211,4 +211,13 @@ describe('速查表、导出与已有知识', () => {
     await call('DELETE', `/api/existing-knowledge/${added.id}`);
     expect((await call('GET', '/api/map')).body.existingKnowledge).toEqual([]);
   });
+
+  it('有已有知识时，一节里也只有讲解和题目，不会把新知识和已有知识硬凑成练习', async () => {
+    const harness = createHarness();
+    await harness.call('POST', '/api/existing-knowledge', { text: '会写 JavaScript' });
+    await harness.startTopic();
+    const session = (await harness.call('POST', '/api/sessions/next')).body.session;
+    expect(session.items.length).toBeGreaterThan(0);
+    expect(session.items.every((i: any) => i.kind === 'lesson' && i.purpose === 'new' && i.question !== null)).toBe(true);
+  });
 });

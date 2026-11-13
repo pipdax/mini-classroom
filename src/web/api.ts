@@ -30,7 +30,6 @@ export type FinishResult = Jsonify<ReturnType<Learning['finishSession']>>;
 export type CognitiveMap = Jsonify<ReturnType<Knowledge['cognitiveMap']>>;
 export type MapTopic = CognitiveMap['topics'][number];
 export type MapPoint = CognitiveMap['points'][number];
-export type MapConnection = CognitiveMap['connections'][number];
 export type MapDomain = CognitiveMap['domains'][number];
 export type { DomainAdvice };
 export type PointDetail = Jsonify<ReturnType<Knowledge['pointDetail']>>;

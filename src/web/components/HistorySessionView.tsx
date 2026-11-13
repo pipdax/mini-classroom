@@ -38,7 +38,6 @@ function HistoryItemView({ item, label }: { item: HistoryItem; label: string }) 
     <article className="record">
       <div className="record-head"><strong>{label}</strong><span>{item.formLabel}</span><span className="pill">未作答</span></div>
       <ReviewExplanation explanation={item.explanation} steps={item.steps} predict={item.predict} open />
-      {item.connection && <div className="reading"><RichMarkdown>{item.connection.prompt}</RichMarkdown></div>}
       {question && <div className="question">
         <QuestionStem question={question} />
         {(question.type === 'mcq' || question.type === 'pick_line') && <AnswerArea question={question} draft={initialDraft(question)} onChange={() => {}} marks={null} disabled />}

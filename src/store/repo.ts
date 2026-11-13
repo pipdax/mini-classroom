@@ -4,7 +4,7 @@ import type { PoolItem } from '../domain/assemble';
 import type { GraphPoint } from '../domain/edge';
 import { type MemoryState, reviveCard } from '../domain/memory';
 import { EMPTY_REVIEW_PROGRESS, UNCONFIRMED_REVIEW_PROGRESS, nextReviewProgress } from '../domain/review';
-import type { ConnectionContent, Graph, LessonContent, ReviewContent } from '../shared/content';
+import type { Graph, LessonContent, ReviewContent } from '../shared/content';
 import type { TopicBrief } from '../shared/topic-planning';
 import type { Executor } from './db';
 import { attempts, existingKnowledge, items, knowledgePoints, memoryStates, relations, sessions, topics } from './schema';
@@ -137,7 +137,7 @@ export function loadStates(db: Executor): Map<string, MemoryState> {
     .from(attempts)
     .innerJoin(items, eq(items.id, attempts.itemId))
     .innerJoin(sessions, eq(sessions.id, attempts.sessionId))
-    .where(and(inArray(items.knowledgePointId, legacyIds), eq(attempts.applied, true), eq(attempts.voided, false), ne(items.kind, 'connection')))
+    .where(and(inArray(items.knowledgePointId, legacyIds), eq(attempts.applied, true), eq(attempts.voided, false)))
     .orderBy(asc(attempts.createdAt), sql`attempts.rowid`)
     .all();
   const byPoint = new Map<string, typeof records>();
@@ -214,11 +214,11 @@ export function markDecomposed(db: Executor, knowledgePointId: string, now: Date
 
 // ---------- 候选池 ----------
 
-export type ItemContent = LessonContent | ReviewContent | ConnectionContent;
+export type ItemContent = LessonContent | ReviewContent;
 
 export function insertItem(
   db: Executor,
-  item: { knowledgePointId: string; kind: 'lesson' | 'review' | 'connection'; form: string; questionForm: string; estSeconds: number; content: ItemContent; status?: 'pooled' | 'used' },
+  item: { knowledgePointId: string; kind: 'lesson' | 'review'; form: string; questionForm: string; estSeconds: number; content: ItemContent; status?: 'pooled' | 'used' },
   now: Date,
 ): string {
   const id = randomUUID();
@@ -226,7 +226,7 @@ export function insertItem(
   return id;
 }
 
-/** 候选池中可用的内容（联结练习不进候选池，开始一节时现做） */
+/** 候选池中可用的内容 */
 export function loadPool(db: Executor): PoolItem[] {
   return db
     .select({
@@ -239,8 +239,7 @@ export function loadPool(db: Executor): PoolItem[] {
     })
     .from(items)
     .where(eq(items.status, 'pooled'))
-    .all()
-    .filter((i): i is PoolItem => i.kind !== 'connection');
+    .all();
 }
 
 export function getItems(db: Executor, ids: string[]) {

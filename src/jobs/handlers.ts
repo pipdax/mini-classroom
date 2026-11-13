@@ -19,7 +19,7 @@ import {
   saveGraph,
   wasDecomposed,
 } from '../store/repo';
-import { attempts, cheatsheets, connections, existingKnowledge, illustrations, items, placements, topics } from '../store/schema';
+import { attempts, cheatsheets, existingKnowledge, illustrations, items, placements, topics } from '../store/schema';
 import { classifyPending, requestClassification } from './classify-domains';
 import { fillPool } from './fill-pool';
 import { contextOf } from './generate-item';
@@ -228,7 +228,7 @@ export function createHandlers(deps: HandlerDeps): JobHandlers {
     db.update(topics).set({ placementStatus: 'pending' }).where(eq(topics.id, topicId)).run();
   }
 
-  /** 速查表的素材：范围内的知识点、它们最近一次的讲解、易混对、联结原话 */
+  /** 速查表的素材：范围内的知识点、它们最近一次的讲解、易混对 */
   function cheatsheetInput(scope: CheatsheetScope) {
     const all = loadPoints(db);
     const states = loadStates(db);
@@ -252,21 +252,9 @@ export function createHandlers(deps: HandlerDeps): JobHandlers {
         pairs.set([p.id, other].sort().join('|'), [p.title, byId.get(other)!.title]);
       }
     }
-    const known = new Map(loadExistingKnowledge(db).map((k) => [k.id, k.text]));
-    const links = db
-      .select()
-      .from(connections)
-      .all()
-      .filter((c) => ids.has(c.fromPointId))
-      .map((c) => ({
-        from: byId.get(c.fromPointId)?.title ?? '',
-        to: c.toPointId ? (byId.get(c.toPointId)?.title ?? '') : (known.get(c.toExistingId ?? '') ?? ''),
-        quote: c.quote,
-      }));
     return {
       points: points.map((p) => ({ title: p.title, summary: p.summary, topicTitle: p.topicTitle, explanation: explanationOf(p.id) })),
       confusablePairs: [...pairs.values()],
-      connections: links,
     };
   }
 }

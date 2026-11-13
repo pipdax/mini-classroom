@@ -1,6 +1,6 @@
 import type { Illustrator, StructuredModel, StructuredRequest } from '../../src/ai/gateway';
 import { AiOutputError } from '../../src/ai/gateway';
-import type { AppealVerdict, Complete, ConnectionGrade, Fix, Grade, Graph, IllustrationRequest, Mcq, PickLine, ShortAnswer } from '../../src/shared/content';
+import type { AppealVerdict, Complete, Fix, Grade, Graph, IllustrationRequest, Mcq, PickLine, ShortAnswer } from '../../src/shared/content';
 
 /** 测试用知识图谱：15 个知识点，联合类型 → 类型收窄 → unknown 收窄 */
 export const GRAPH: Graph = {
@@ -79,7 +79,7 @@ export const FAKE_DOMAIN_NAMES = ['类型系统', 'TypeScript 类型', '静态�
 export const SUBDOMAIN_MARK = '[建子领域]';
 export const FAKE_SUBDOMAIN_NAMES = ['类型收窄', '类型守卫', '收窄技巧'] as const;
 
-/** 作答中含有这个标记时，假模型判为正确（联结练习判为成立） */
+/** 作答中含有这个标记时，假模型判为正确 */
 export const CORRECT_MARK = '[对]';
 /** 申诉理由中含有这些标记时，假模型分别判为"答案也成立""题目作废" */
 export const APPEAL_ACCEPT_MARK = '[成立]';
@@ -156,8 +156,6 @@ export function createFakeModel(options: FakeModelOptions = {}) {
         return QUESTIONS.map((question) => ({ question, estSeconds: 60 }));
       case 'grade':
         return [prompt.includes(CORRECT_MARK) ? correct() : wrong()];
-      case 'connection_grade':
-        return [connectionGrade(prompt.includes(CORRECT_MARK))];
       case 'appeal':
         return [appealVerdict(prompt)];
       case 'decomposition':
@@ -215,12 +213,6 @@ export function createFakeModel(options: FakeModelOptions = {}) {
 }
 
 const QUESTIONS = [MCQ, SHORT, PICK, COMPLETE, FIX];
-
-const connectionGrade = (accepted: boolean): ConnectionGrade => ({
-  accepted,
-  relation: '前者是后者的前提',
-  feedback: accepted ? '说得对' : '关系说反了',
-});
 
 const appealVerdict = (prompt: string): AppealVerdict => {
   if (prompt.includes(APPEAL_ACCEPT_MARK)) return { outcome: 'accepted', feedback: '你的答案也成立' };

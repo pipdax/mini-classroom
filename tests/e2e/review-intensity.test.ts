@@ -45,7 +45,7 @@ async function review(h: Harness, pointId: string) {
   const now = loadStates(h.db).get(pointId)!.card!.due;
   await fillPool({ db: h.db, model: h.model, settings: settingsSource(h.db, {}), clock: () => now, illustrations: false }, now);
   const session = (await h.call('POST', '/api/sessions/next', { timeZone: 'Asia/Manila' }, now)).body.session;
-  const item = session.items.find((entry: any) => entry.knowledgePointId === pointId && entry.kind !== 'connection');
+  const item = session.items.find((entry: any) => entry.knowledgePointId === pointId);
   expect(item).toBeDefined();
   return { session, item, now };
 }

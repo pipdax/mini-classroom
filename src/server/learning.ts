@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import type { Illustrator, StructuredModel } from '../ai/gateway';
-import { generateReview, gradeConnection, gradeOpenAnswer, judgeAppeal } from '../ai/generators';
+import { generateReview, gradeOpenAnswer, judgeAppeal } from '../ai/generators';
 import { type PoolItem, assemble } from '../domain/assemble';
 import { timeFactor } from '../domain/calibration';
 import { cognitiveEdge, prerequisitesSatisfied } from '../domain/edge';
@@ -30,7 +30,7 @@ import { fillPool } from '../jobs/fill-pool';
 import { contextOf, generateItem, saveGeneratedItem } from '../jobs/generate-item';
 import { enqueue } from '../jobs/queue';
 import { type Settings, type UserSettings, readState, writeState } from '../settings';
-import { type ConnectionContent, type Grade, type LessonContent, type Question, isOpenQuestion } from '../shared/content';
+import { type Grade, type LessonContent, type Question, isOpenQuestion } from '../shared/content';
 import { sameContentGuidance } from '../shared/content-guidance';
 import type { Db } from '../store/db';
 import {
@@ -47,7 +47,7 @@ import {
   saveState,
   wasDecomposed,
 } from '../store/repo';
-import { attempts, connections, illustrations, items, jobs, memoryStates, sessionItems, sessions, topics } from '../store/schema';
+import { attempts, illustrations, items, jobs, memoryStates, sessionItems, sessions, topics } from '../store/schema';
 import {
   type Answer,
   type Appeal,
@@ -86,8 +86,6 @@ export interface NextSessionOptions {
   fresh?: boolean;
 }
 
-/** 联结练习的预估时长（秒） */
-const CONNECTION_SECONDS = 90;
 const LAST_REVISIT_KEY = 'last_topic_revisit';
 
 /** 学习流程：学习主题、开始一节、作答、自评、申诉、结束、主题回访。 */
@@ -124,7 +122,6 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
    * 没有补充说明时只读候选池、不调用 AI，即时返回。
    * 有补充说明时，先按组装规则挑好这一节的内容，再按补充说明逐项重新生成（形式不变）；
    * 某项生成失败就沿用候选池里的原内容，不让这一节因此开不了。
-   * 每个新知识点讲完后接一道联结练习（有可联结的对象时）。
    *
    * fresh（构建新一节）：不管有没有未完成的一节、候选池备没备好，都现在构建一节——
    * 未完成的那一节提前结束（没做的项不计入，之后重新安排）；候选池里没有可学的内容时当场生成。
@@ -180,13 +177,7 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
     picked = picked.filter((item) => includedIds.has(item.knowledgePointId));
     if (picked.length === 0) return { ...empty, preparing: hasPendingWork() };
     const byId = new Map(points.map((p) => [p.id, p]));
-    const entries = withConnections(
-      picked.map((item) => ({ itemId: item.id, purpose: purposeOf(item, states.get(item.knowledgePointId) ?? UNLEARNED) })),
-      picked,
-      byId,
-      states,
-      now,
-    );
+    const entries = picked.map((item) => ({ itemId: item.id, purpose: purposeOf(item, states.get(item.knowledgePointId) ?? UNLEARNED) }));
     const firstNew = entries.find((e) => e.purpose === 'new');
     const newTopicId = firstNew ? (byId.get(picked.find((i) => i.id === firstNew.itemId)!.knowledgePointId)?.topicId ?? null) : null;
 
@@ -293,7 +284,6 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
         removed.push(row.id);
         continue;
       }
-      if (row.kind === 'connection') continue;
       const available = questionFormsFor(checkStageOf(state.stage), generationSettings.formPrefs, session.device === 'mobile', intensity);
       const avoid = entry.purpose === 'new' ? previousNewForm : state.lastQuestionForm;
       const questionForm = pickForm(available, avoid);
@@ -347,8 +337,8 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
   // ---------- 作答 ----------
 
   /**
-   * 提交作答：选择题、点选错误行按规则判分，简答、补全、修正和联结练习由 AI 批改。
-   * 答错时立即更新记忆状态；答对时等自评。联结练习不计入记忆状态。
+   * 提交作答：选择题、点选错误行按规则判分，简答、补全、修正由 AI 批改。
+   * 答错时立即更新记忆状态；答对时等自评。
    */
   async function submitAttempt(input: { sessionId: string; itemId: string; answer: Answer; durationMs?: number }, now: Date) {
     const item = requireSessionItem(input.sessionId, input.itemId);
@@ -359,8 +349,6 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
       .where(and(eq(attempts.sessionId, input.sessionId), eq(attempts.itemId, input.itemId)))
       .get();
     if (exists) throw new LearningError('这一项已经作答过了', 409);
-
-    if (item.kind === 'connection') return submitConnection(item, input, now);
 
     const question = questionOf(item)!;
     const grade = await gradeAnswer(item, question, input.answer);
@@ -388,60 +376,6 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
     return { attemptId, ...grade, needsRating: grade.correct, reveal: reveal(question) };
   }
 
-  /** 联结练习：认可时在认知地图上加一条带原话的联结；不认可时不入图，对方知识点立即到期复习 */
-  async function submitConnection(item: ItemRow, input: { sessionId: string; answer: Answer; durationMs?: number }, now: Date) {
-    if (!('text' in input.answer)) throw new LearningError('联结练习需要提交文字作答', 400);
-    const content = item.content as ConnectionContent;
-    const points = loadPoints(db);
-    const point = points.find((p) => p.id === item.knowledgePointId);
-    const verdict = await gradeConnection(
-      model,
-      { topicTitle: point?.topicTitle ?? '', title: point?.title ?? '', summary: point?.summary ?? '', partner: content.partner.title },
-      content.prompt,
-      input.answer.text,
-    );
-    requireSessionItem(input.sessionId, item.id);
-    const attemptId = randomUUID();
-    db.transaction((tx) => {
-      tx.insert(attempts)
-        .values({
-          id: attemptId,
-          itemId: item.id,
-          sessionId: input.sessionId,
-          answer: input.answer,
-          correct: verdict.accepted,
-          feedback: verdict.feedback,
-          applied: true,
-          durationMs: input.durationMs,
-          createdAt: now,
-        })
-        .run();
-      if (verdict.accepted) {
-        tx.insert(connections)
-          .values({
-            id: randomUUID(),
-            fromPointId: item.knowledgePointId,
-            toPointId: content.partner.kind === 'point' ? content.partner.id : null,
-            toExistingId: content.partner.kind === 'existing' ? content.partner.id : null,
-            quote: (input.answer as { text: string }).text,
-            relation: verdict.relation,
-            attemptId,
-            createdAt: now,
-          })
-          .run();
-      }
-    });
-    if (!verdict.accepted && content.partner.kind === 'point') duePartnerNow(content.partner.id, now);
-    return {
-      attemptId,
-      correct: verdict.accepted,
-      errorType: null,
-      feedback: verdict.feedback,
-      needsRating: false,
-      reveal: { relation: verdict.relation },
-    };
-  }
-
   /** 答对后的自评 */
   function rateAttempt(attemptId: string, selfRating: SelfRating, now: Date) {
     const attempt = db.select().from(attempts).where(eq(attempts.id, attemptId)).get();
@@ -464,7 +398,7 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
     const attempt = db.select().from(attempts).where(eq(attempts.id, attemptId)).get();
     if (!attempt) throw new LearningError('作答记录不存在', 404);
     const [item] = getItems(db, [attempt.itemId]);
-    if (!item || item.kind === 'connection') throw new LearningError('联结练习不能申诉', 400);
+    if (!item) throw new LearningError('作答对应的内容不存在', 404);
     if (attempt.correct) throw new LearningError('只能对判错的作答申诉', 400);
     if (attempt.appeal) throw new LearningError('这次作答已经申诉过了', 409);
     if (hasLaterApplied(attempt, item.knowledgePointId)) {
@@ -601,40 +535,12 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
       .select({ estSeconds: items.estSeconds, durationMs: attempts.durationMs })
       .from(attempts)
       .innerJoin(items, eq(attempts.itemId, items.id))
-      .where(and(isNotNull(attempts.durationMs), ne(items.kind, 'connection')))
+      .where(isNotNull(attempts.durationMs))
       .orderBy(desc(attempts.createdAt))
       .limit(20)
       .all()
       .reverse();
     return timeFactor(samples.map((s) => ({ estSeconds: s.estSeconds, durationMs: s.durationMs! })));
-  }
-
-  /** 每个新知识点之后插入一道联结练习：与已学会的前置、易混知识点，或用户的已有知识建立联系 */
-  function withConnections(
-    entries: { itemId: string; purpose: ItemPurpose }[],
-    picked: PoolItem[],
-    byId: Map<string, PointInfo>,
-    states: Map<string, MemoryState>,
-    now: Date,
-  ) {
-    const known = loadExistingKnowledge(db);
-    const result: { itemId: string; purpose: ItemPurpose }[] = [];
-    entries.forEach((entry, i) => {
-      result.push(entry);
-      if (entry.purpose !== 'new') return;
-      const point = byId.get(picked[i]!.knowledgePointId);
-      if (!point) return;
-      const partner = choosePartner(point, byId, states, known);
-      if (!partner) return;
-      const content: ConnectionContent = { prompt: connectionPrompt(point.title, partner), partner };
-      const itemId = insertItem(
-        db,
-        { knowledgePointId: point.id, kind: 'connection', form: 'connection', questionForm: 'connection', estSeconds: CONNECTION_SECONDS, content, status: 'used' },
-        now,
-      );
-      result.push({ itemId, purpose: 'connection' });
-    });
-    return result;
   }
 
   /** 按补充说明重新生成挑好的内容：成功的存入并替换原内容，失败的沿用原内容 */
@@ -716,14 +622,6 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
     return gradeOpenAnswer(model, { topicTitle: point?.topicTitle ?? '', title: point?.title ?? '' }, question, answer.text);
   }
 
-  /** 联结不成立：对方知识点立即到期，下一节复习它 */
-  function duePartnerNow(pointId: string, now: Date) {
-    if (db.select().from(memoryStates).where(eq(memoryStates.knowledgePointId, pointId)).get()?.excluded) return;
-    const state = loadStates(db).get(pointId);
-    if (!state?.card || !hasSchedule(state.stage)) return;
-    saveState(db, pointId, { ...state, reviewProgress: UNCONFIRMED_REVIEW_PROGRESS, card: { ...state.card, due: now } }, now);
-  }
-
   /** 之后是否又有有效作答；相同时间按入库顺序判断，作废记录不阻止申诉。 */
   function hasLaterApplied(attempt: typeof attempts.$inferSelect, knowledgePointId: string): boolean {
     const later = db
@@ -734,7 +632,6 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
         eq(items.knowledgePointId, knowledgePointId),
         eq(attempts.applied, true),
         eq(attempts.voided, false),
-        ne(items.kind, 'connection'),
         or(
           gt(attempts.createdAt, attempt.createdAt),
           and(eq(attempts.createdAt, attempt.createdAt), sql`attempts.rowid > (select rowid from attempts where id = ${attempt.id})`),
@@ -833,30 +730,6 @@ function purposeOf(item: PoolItem, state: MemoryState): ItemPurpose {
   if (item.form === CONTRAST_FORM) return 'contrast';
   if (item.kind === 'review') return state.stage === 'inferred' ? 'spot_check' : 'review';
   return state.stage === 'unlearned' ? 'new' : 'advance';
-}
-
-/**
- * 联结练习的对象：已学会的前置知识点优先，其次已学会的易混知识点，再次用户的已有知识（同主题的优先）。
- * 都没有时不出联结练习。
- */
-function choosePartner(
-  point: PointInfo,
-  byId: Map<string, PointInfo>,
-  states: Map<string, MemoryState>,
-  known: { id: string; text: string; topicId: string | null }[],
-): ConnectionContent['partner'] | null {
-  const learned = (id: string) => !byId.get(id)?.excluded && hasLearned((states.get(id) ?? UNLEARNED).stage);
-  const byPosition = (ids: string[]) => ids.filter(learned).sort((a, b) => (byId.get(a)?.position ?? 0) - (byId.get(b)?.position ?? 0));
-  const pointId = byPosition(point.prerequisiteIds).at(-1) ?? byPosition(point.confusableIds)[0];
-  if (pointId) return { kind: 'point', id: pointId, title: byId.get(pointId)!.title };
-  const existing = known.find((k) => k.topicId === point.topicId) ?? known[0];
-  return existing ? { kind: 'existing', id: existing.id, title: existing.text } : null;
-}
-
-function connectionPrompt(title: string, partner: ConnectionContent['partner']): string {
-  return partner.kind === 'point'
-    ? `用你自己的话说说「${title}」和「${partner.title}」是什么关系：比如谁是谁的前提、有什么相同和不同、什么时候用哪个。一两句话就够。`
-    : `用你自己的话说说「${title}」和你已经会的「${partner.title}」有什么联系：它们哪里相像、哪里不同，或者已经会的怎样帮你理解新的。一两句话就够。`;
 }
 
 /** 候选池中一项内容的形式，换算成重新生成时需要的形式 */

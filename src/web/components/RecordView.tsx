@@ -24,7 +24,6 @@ function toHidden(question: FullQuestion): HiddenQuestion {
 
 function verdictOf(record: LearningRecord): { text: string; tone: 'pos' | 'neg' | '' } {
   if (record.voided) return { text: '已作废', tone: '' };
-  if (record.kind === 'connection') return record.correct ? { text: '联结成立', tone: 'pos' } : { text: '联结不成立', tone: 'neg' };
   if (record.correct) return { text: record.selfRating ? `答对 · 自评${RATING_LABEL[record.selfRating]}` : '答对', tone: 'pos' };
   return { text: `答错 · ${record.errorType ? ERROR_LABEL[record.errorType] : ''}`, tone: 'neg' };
 }
@@ -47,13 +46,6 @@ export function RecordView({ record, label, explanationOpen, predict }: { record
       </div>
 
       <ReviewExplanation explanation={record.explanation} steps={record.steps} predict={predict} open={explanationOpen} />
-
-      {record.connection && (
-        <div className="reading">
-          <p>{record.connection.prompt}</p>
-          <blockquote>{'text' in answer ? answer.text : ''}</blockquote>
-        </div>
-      )}
 
       {question && (
         <div className="question">

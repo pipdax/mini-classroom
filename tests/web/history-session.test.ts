@@ -13,7 +13,7 @@ const session: HistorySession = {
     explanation: '保留下来的原始讲解', steps: ['先筛选元素', '再转换结果'],
     predict: { scenario: '先预测执行结果', options: ['得到原列表', '得到新列表'], answerIndex: 1, reveal: '会生成一个新列表。' },
     question: { type: 'short_answer', prompt: '说明这个写法的用途', material: null },
-    connection: null, record: null,
+    record: null,
   }],
 };
 
@@ -44,7 +44,7 @@ describe('完整课程回看界面', () => {
     const item = session.items[0]!;
     const answered: HistorySession = { ...session, items: [{ ...item, record: {
       attemptId: 'attempt-1', at: '2026-10-20T09:05:00Z', kind: 'lesson', form: 'explain_steps', formLabel: '分步讲解',
-      explanation: item.explanation, steps: item.steps, question: MCQ, connection: null,
+      explanation: item.explanation, steps: item.steps, question: MCQ,
       answer: { choice: MCQ.answerIndex }, correct: true, errorType: null, feedback: '回答符合题意', selfRating: 'good',
       appeal: { reason: '请核对', outcome: 'accepted', feedback: '已核实原回答正确', at: '2026-10-20T09:06:00Z' }, voided: false,
     } }] };

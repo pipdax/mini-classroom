@@ -3,6 +3,7 @@ import type { Stage } from '../domain/memory';
 import type { DomainAdvice, DomainAssignment } from '../server/domains';
 import type { Services } from '../server/services';
 import type { Answer } from '../server/views';
+import type { TopicInput } from '../shared/topic-planning';
 
 /** 经 JSON 传输后的形状：Date 变成 ISO 字符串，其余结构不变 */
 export type Jsonify<T> = T extends Date ? string : T extends object ? { [K in keyof T]: Jsonify<T[K]> } : T;
@@ -84,10 +85,10 @@ const query = (params: Record<string, string | undefined>) =>
 export const api = {
   listTopics: () => request<{ topics: Topic[] }>('GET', '/api/topics'),
   topicDrafts: () => request<{ drafts: TopicDraftSummary[] }>('GET', '/api/topic-drafts'),
-  createTopicDraft: (idea: string) => request<TopicDraft>('POST', '/api/topic-drafts', { idea }),
+  createTopicDraft: (input: TopicInput) => request<TopicDraft>('POST', '/api/topic-drafts', { idea: input.content, images: input.images }),
   topicDraft: (id: string) => request<TopicDraft>('GET', `/api/topic-drafts/${id}`),
-  addTopicMessage: (id: string, message: string, revision: number) =>
-    request<TopicDraft>('POST', `/api/topic-drafts/${id}/messages`, { message, revision }),
+  addTopicMessage: (id: string, input: TopicInput, revision: number) =>
+    request<TopicDraft>('POST', `/api/topic-drafts/${id}/messages`, { message: input.content, images: input.images, revision }),
   replyTopicDraft: (id: string, revision: number) => request<TopicDraft>('POST', `/api/topic-drafts/${id}/reply`, { revision }),
   confirmTopicDraft: (id: string, revision: number) => request<{ topicId: string }>('POST', `/api/topic-drafts/${id}/confirm`, { revision }),
   updateTopic: (topicId: string, patch: { status?: 'active' | 'paused'; priority?: number }) =>

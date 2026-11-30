@@ -4,6 +4,9 @@ import { describe, expect, it } from 'vitest';
 import type { TopicDraft } from '../../src/web/api';
 import { NewTopicForm } from '../../src/web/screens/HomeScreen';
 import { TopicPlanConfirmation } from '../../src/web/screens/TopicPlanningScreen';
+import { TopicImages, readTopicImages } from '../../src/web/components/TopicImages';
+import { MAX_TOPIC_IMAGE_BYTES } from '../../src/shared/topic-images';
+import { TOPIC_IMAGE } from '../fixtures/topic-image';
 
 const draft: TopicDraft = {
   id: 'draft', idea: '想学 Python', revision: 3, topicId: null,
@@ -49,5 +52,28 @@ describe('主题目标确认界面', () => {
     const html = renderToStaticMarkup(createElement(NewTopicForm));
     expect(html).toContain('maxLength="2000"');
     expect(html).toContain('想解决的问题');
+    expect(html).toContain('选择图片');
+    expect(html).toContain('可直接粘贴图片');
+    expect(html).toContain('multiple=""');
+  });
+});
+
+describe('主题输入框的图片', () => {
+  it('发送前展示缩略图及移除按钮，历史消息保留图片但没有移除入口', () => {
+    const editable = renderToStaticMarkup(createElement(TopicImages, { images: [TOPIC_IMAGE], onRemove: () => {} }));
+    expect(editable).toContain(`src="${TOPIC_IMAGE.dataUrl}"`);
+    expect(editable).toContain('alt="学习材料.png"');
+    expect(editable).toContain('移除图片 学习材料.png');
+    const sent = renderToStaticMarkup(createElement(TopicImages, { images: [TOPIC_IMAGE] }));
+    expect(sent).toContain(`src="${TOPIC_IMAGE.dataUrl}"`);
+    expect(sent).not.toContain('<button');
+  });
+
+  it('读取文件前拒绝超出数量、过大、空文件和非图片', async () => {
+    const image = new File([Buffer.from(TOPIC_IMAGE.dataUrl.split(',')[1]!, 'base64')], TOPIC_IMAGE.name, { type: 'image/png' });
+    await expect(readTopicImages([image], 4)).rejects.toThrow('最多添加 4 张');
+    await expect(readTopicImages([new File([new Uint8Array(MAX_TOPIC_IMAGE_BYTES + 1)], '大图.png', { type: 'image/png' })], 0)).rejects.toThrow('超过 5 MB');
+    await expect(readTopicImages([new File([], '空图.png', { type: 'image/png' })], 0)).rejects.toThrow('空文件');
+    await expect(readTopicImages([new File(['文本'], '说明.txt', { type: 'text/plain' })], 0)).rejects.toThrow('请选择 PNG');
   });
 });

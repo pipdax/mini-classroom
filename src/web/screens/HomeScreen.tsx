@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { type Preview, type Session, type Topic, api } from '../api';
 import { Icon } from '../components/Icon';
+import { TopicImagePicker, useTopicImages } from '../components/TopicImages';
 import { SessionContents, describeCounts, useSessionStart } from '../components/SessionPreview';
 import { usePolling, useResource } from '../hooks';
 import { navigate, routeHash } from '../router';
@@ -61,17 +62,19 @@ export function NewTopicForm() {
   const [title, setTitle] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const attachments = useTopicImages();
+  const disabled = busy || attachments.reading;
   const input = useRef<HTMLInputElement>(null);
   const submitting = useRef(false);
 
   async function create(event: React.FormEvent) {
     event.preventDefault();
-    if (submitting.current || !title.trim()) return;
+    if (submitting.current || attachments.reading || (!title.trim() && !attachments.images.length)) return;
     submitting.current = true;
     setBusy(true);
     setError('');
     try {
-      const { id } = await api.createTopicDraft(title.trim());
+      const { id } = await api.createTopicDraft({ content: title.trim(), images: attachments.images });
       navigate({ name: 'topic-draft', draftId: id });
     } catch (e) {
       setError((e as Error).message);
@@ -82,12 +85,13 @@ export function NewTopicForm() {
   }
 
   return (
-    <form className="home-topic-form" onSubmit={create} aria-busy={busy}>
+    <form className="home-topic-form" onSubmit={create} aria-busy={disabled}>
       <div className="home-search">
         <Icon name="search" />
-        <input ref={input} id="new-topic" aria-labelledby="home-topic-title" aria-describedby={error ? 'topic-create-error' : undefined} value={title} onChange={event => setTitle(event.target.value)} disabled={busy} maxLength={2000} placeholder="输入想学的内容或想解决的问题" autoComplete="off" />
-        <button type="submit" className="btn primary" disabled={!title.trim() || busy}>{busy ? '正在进入…' : '添加主题'}</button>
+        <input ref={input} id="new-topic" aria-labelledby="home-topic-title" aria-describedby={error ? 'topic-create-error' : undefined} value={title} onChange={event => setTitle(event.target.value)} onPaste={attachments.onPaste} disabled={busy} maxLength={2000} placeholder="输入想学的内容或想解决的问题，也可粘贴图片" autoComplete="off" />
+        <button type="submit" className="btn primary" disabled={(!title.trim() && !attachments.images.length) || disabled}>{busy ? '正在进入…' : '添加主题'}</button>
       </div>
+      <TopicImagePicker attachments={attachments} disabled={busy} />
       {error && <p className="error-text" id="topic-create-error" role="alert">{error}</p>}
       <p className="muted small home-examples-label">试试这样描述</p>
       <div className="home-examples">{TOPIC_EXAMPLES.map(example => <button key={example} type="button" className="btn small" disabled={busy} onClick={() => { setTitle(example); setError(''); input.current?.focus(); }}>{example}</button>)}</div>

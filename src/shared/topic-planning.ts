@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TopicImagesSchema, type TopicImage } from './topic-images';
 
 /** 用户核对的学习目标；正式主题沿用这份目标生成内容。 */
 export const TopicBriefSchema = z.object({
@@ -17,10 +18,14 @@ export type TopicClarification = z.infer<typeof TopicClarificationSchema>;
 export interface TopicMessage {
   role: 'user' | 'assistant';
   content: string;
+  images?: TopicImage[];
   brief?: TopicBrief | null;
 }
 
-export const TopicIdeaSchema = z.string().trim().min(1, '请描述想学的内容').max(2000, '每条消息不超过 2000 字');
+export const TopicTextSchema = z.string().trim().max(2000, '每条消息不超过 2000 字').default('');
+export const TopicInputSchema = z.object({ content: TopicTextSchema, images: TopicImagesSchema.optional() })
+  .refine(input => input.content.length > 0 || Boolean(input.images?.length), '请描述想学的内容或添加图片');
+export type TopicInput = z.infer<typeof TopicInputSchema>;
 
 /** 供图谱和教学内容共用的已确认目标描述。 */
 export function describeTopicBrief(brief: TopicBrief): string {

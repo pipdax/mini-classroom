@@ -1,7 +1,7 @@
 import { createAnthropic } from '@ai-sdk/anthropic';
 import { createGoogle } from '@ai-sdk/google';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
-import { type LanguageModel, NoObjectGeneratedError, Output, generateImage, generateText } from 'ai';
+import { type LanguageModel, type UserContent, NoObjectGeneratedError, Output, generateImage, generateText } from 'ai';
 import type { z } from 'zod';
 
 export interface StructuredRequest<T> {
@@ -10,6 +10,8 @@ export interface StructuredRequest<T> {
   schema: z.ZodType<T>;
   system: string;
   prompt: string;
+  /** 图片单独传给模型识别；标签用于关联提示词里的对应材料。 */
+  images?: { label: string; dataUrl: string }[];
 }
 
 /** 业务代码唯一依赖的模型接口：输入提示词，输出经过校验的结构化内容。 */
@@ -38,14 +40,18 @@ export interface StructuredModelOptions {
 export function createStructuredModel(model: LanguageModel, options: StructuredModelOptions = {}): StructuredModel {
   const maxAttempts = options.maxAttempts ?? 3;
   return {
-    async generate({ name, schema, system, prompt }) {
+    async generate({ name, schema, system, prompt, images }) {
+      const content: UserContent = [{ type: 'text', text: prompt }];
+      for (const image of images ?? []) {
+        content.push({ type: 'text', text: image.label }, { type: 'file', data: image.dataUrl, mediaType: 'image' });
+      }
       let lastError: unknown;
       for (let attempt = 1; attempt <= maxAttempts; attempt++) {
         try {
           const { output } = await generateText({
             model,
             system,
-            prompt,
+            prompt: images?.length ? [{ role: 'user', content }] : prompt,
             output: Output.object({ schema, name }),
             providerOptions: options.providerOptions,
           });

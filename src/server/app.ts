@@ -1,9 +1,11 @@
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { AiSettingsPatchSchema } from '../ai-settings';
 import { UserSettingsSchema } from '../settings';
-import { TopicIdeaSchema } from '../shared/topic-planning';
+import { TopicTextSchema } from '../shared/topic-planning';
+import { MAX_TOPIC_REQUEST_BYTES, TopicImagesSchema } from '../shared/topic-images';
 import type { Services } from './services';
 import { LearningError } from './views';
 
@@ -19,9 +21,9 @@ export interface AppDeps {
 const STAGES = ['unlearned', 'inferred', 'understand', 'recall', 'apply', 'retain'] as const;
 
 const TopicBody = z.object({ title: z.string().trim().min(1, '请输入学习主题').max(100, '主题名称不超过 100 字') });
-const TopicDraftBody = z.object({ idea: TopicIdeaSchema });
+const TopicDraftBody = z.object({ idea: TopicTextSchema, images: TopicImagesSchema.optional() });
 const DraftRevisionBody = z.object({ revision: z.number().int().nonnegative() });
-const TopicMessageBody = DraftRevisionBody.extend({ message: TopicIdeaSchema });
+const TopicMessageBody = DraftRevisionBody.extend({ message: TopicTextSchema, images: TopicImagesSchema.optional() });
 const TopicPatch = z
   .object({ status: z.enum(['active', 'paused']).optional(), priority: z.number().int().min(1).max(3).optional() })
   .refine((p) => p.status !== undefined || p.priority !== undefined, '没有要修改的内容');
@@ -141,12 +143,19 @@ export function createApp({ services, clock, frontendUrl, webRoot }: AppDeps) {
 
   // ---------- 学习主题与摸底诊断 ----------
 
+  const topicBodyLimit = bodyLimit({
+    maxSize: MAX_TOPIC_REQUEST_BYTES,
+    onError: c => c.json({ error: '图片总大小过大，每条消息最多 4 张，每张不超过 5 MB' }, 413),
+  });
   app.get('/api/topic-drafts', c => c.json({ drafts: topicPlanning.list() }));
-  app.post('/api/topic-drafts', async c => c.json(topicPlanning.create((await body(c, TopicDraftBody)).idea, clock()), 201));
+  app.post('/api/topic-drafts', topicBodyLimit, async c => {
+    const { idea, images } = await body(c, TopicDraftBody);
+    return c.json(topicPlanning.create({ content: idea, images }, clock()), 201);
+  });
   app.get('/api/topic-drafts/:id', c => c.json(topicPlanning.get(c.req.param('id'))));
-  app.post('/api/topic-drafts/:id/messages', async c => {
-    const { message, revision } = await body(c, TopicMessageBody);
-    return c.json(topicPlanning.addMessage(c.req.param('id'), message, revision, clock()), 201);
+  app.post('/api/topic-drafts/:id/messages', topicBodyLimit, async c => {
+    const { message, images, revision } = await body(c, TopicMessageBody);
+    return c.json(topicPlanning.addMessage(c.req.param('id'), { content: message, images }, revision, clock()), 201);
   });
   app.post('/api/topic-drafts/:id/reply', async c =>
     c.json(await topicPlanning.reply(c.req.param('id'), (await body(c, DraftRevisionBody)).revision, clock())),

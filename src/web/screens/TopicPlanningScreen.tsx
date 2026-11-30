@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, type TopicDraft } from '../api';
 import { TopicBrief } from '../components/TopicBrief';
+import { TopicImagePicker, TopicImages, useTopicImages } from '../components/TopicImages';
 import { useResource } from '../hooks';
 import { RichMarkdown } from '../RichMarkdown';
 import { navigate, routeHash } from '../router';
@@ -12,6 +13,7 @@ export function TopicPlanningScreen({ draftId, onTopicsChanged }: { draftId: str
   const [message, setMessage] = useState('');
   const [action, setAction] = useState<'' | 'send' | 'reply' | 'confirm'>('');
   const [error, setError] = useState('');
+  const attachments = useTopicImages();
   const locked = useRef(false);
   const attemptedRevision = useRef<number | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -62,19 +64,25 @@ export function TopicPlanningScreen({ draftId, onTopicsChanged }: { draftId: str
 
   async function send(event: React.FormEvent) {
     event.preventDefault();
-    if (!draft || locked.current || !message.trim() || draft.messages.at(-1)?.role !== 'assistant') return;
+    if (!draft || locked.current || attachments.reading || (!message.trim() && !attachments.images.length) || draft.messages.at(-1)?.role !== 'assistant') return;
     locked.current = true;
     setAction('send');
     setError('');
     const text = message.trim();
+    const images = attachments.images;
     try {
-      setDraft(await api.addTopicMessage(draftId, text, draft.revision));
+      setDraft(await api.addTopicMessage(draftId, { content: text, images }, draft.revision));
       setMessage('');
+      attachments.clear();
     } catch (cause) {
       const latest = await recover(cause);
       const sent = latest?.messages[draft.messages.length];
-      if (sent?.role === 'user' && sent.content === text) {
+      const sentImages = sent?.images ?? [];
+      const imagesMatch = sentImages.length === images.length
+        && images.every((image, index) => image.dataUrl === sentImages[index]?.dataUrl && image.name === sentImages[index]?.name);
+      if (sent?.role === 'user' && sent.content === text && imagesMatch) {
         setMessage('');
+        attachments.clear();
         setError('');
       }
     }
@@ -82,7 +90,7 @@ export function TopicPlanningScreen({ draftId, onTopicsChanged }: { draftId: str
   }
 
   async function confirm() {
-    if (!draft?.brief || locked.current || message.trim()) return;
+    if (!draft?.brief || locked.current || message.trim() || attachments.images.length || attachments.reading) return;
     locked.current = true;
     setAction('confirm');
     setError('');
@@ -95,6 +103,7 @@ export function TopicPlanningScreen({ draftId, onTopicsChanged }: { draftId: str
 
   const pendingReply = draft?.messages.at(-1)?.role === 'user';
   const busy = action !== '';
+  const inputDisabled = busy || pendingReply;
 
   return (
     <div className="topic-planning">
@@ -110,28 +119,29 @@ export function TopicPlanningScreen({ draftId, onTopicsChanged }: { draftId: str
           {draft.messages.map((item, index) => (
             <article key={index} className={`topic-message ${item.role}`}>
               <p className="topic-message-author">{item.role === 'user' ? '你' : '微课堂'}</p>
-              {item.role === 'user' ? <p className="topic-message-text">{item.content}</p> : <div className="reading"><RichMarkdown>{item.content}</RichMarkdown></div>}
+              {item.role === 'user' ? <>{item.content && <p className="topic-message-text">{item.content}</p>}<TopicImages images={item.images ?? []} /></> : <div className="reading"><RichMarkdown>{item.content}</RichMarkdown></div>}
               {item.brief && index < draft.messages.length - 1 && <details className="topic-past-brief"><summary>当时的目标摘要</summary><TopicBrief brief={item.brief} /></details>}
             </article>
           ))}
         </div>
         {action === 'reply' && <p className="topic-reply-status muted" role="status">正在梳理你的想法…</p>}
-        {draft.brief && !pendingReply && <TopicPlanConfirmation draft={draft} busy={busy} confirming={action === 'confirm'} hasUnsentMessage={Boolean(message.trim())} onConfirm={confirm} onCorrect={() => input.current?.focus()} />}
+        {draft.brief && !pendingReply && <TopicPlanConfirmation draft={draft} busy={busy} confirming={action === 'confirm'} hasUnsentMessage={Boolean(message.trim() || attachments.images.length || attachments.reading)} onConfirm={confirm} onCorrect={() => input.current?.focus()} />}
         {error && <div className="topic-planning-error" role="alert"><p className="error-text">{error}</p>{pendingReply && !busy && <button type="button" className="btn" onClick={() => reply(draft)}>重试回复</button>}</div>}
-        <form className="topic-composer" onSubmit={send} aria-busy={busy}>
+        <form className="topic-composer" onSubmit={send} aria-busy={busy || attachments.reading}>
           <label htmlFor="topic-message">{draft.brief ? '还需要调整？继续告诉我' : '说说你的想法'}</label>
           <textarea
-            ref={input} id="topic-message" className="textarea" value={message} onChange={event => setMessage(event.target.value)}
+            ref={input} id="topic-message" className="textarea" value={message} onChange={event => setMessage(event.target.value)} onPaste={attachments.onPaste}
             onKeyDown={event => {
               if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.nativeEvent.isComposing) {
                 event.preventDefault();
                 if (!event.repeat) void send(event);
               }
             }}
-            maxLength={2000} rows={3} disabled={busy || pendingReply} placeholder="比如：我想解决什么问题，学完希望能做到什么…"
+            maxLength={2000} rows={3} disabled={inputDisabled} placeholder="说说想解决的问题，或粘贴图片一起讨论…"
             aria-describedby="topic-message-hint" aria-keyshortcuts="Control+Enter Meta+Enter"
           />
-          <div className="topic-composer-actions"><p id="topic-message-hint" className="muted small">{pendingReply ? '收到回复后，可以继续补充。' : 'Ctrl / Cmd + Enter 发送，Enter 换行。'}</p><button type="submit" className="btn primary" disabled={busy || pendingReply || !message.trim()}>{action === 'send' ? '正在发送…' : '发送'}</button></div>
+          <TopicImagePicker attachments={attachments} disabled={busy || pendingReply} />
+          <div className="topic-composer-actions"><p id="topic-message-hint" className="muted small">{pendingReply ? '收到回复后，可以继续补充。' : 'Ctrl / Cmd + Enter 发送，Enter 换行。'}</p><button type="submit" className="btn primary" disabled={inputDisabled || attachments.reading || (!message.trim() && !attachments.images.length)}>{action === 'send' ? '正在发送…' : '发送'}</button></div>
         </form>
         <div ref={end} />
       </>}

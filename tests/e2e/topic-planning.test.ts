@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { createServices } from '../../src/server/services';
 import { settingsSource } from '../../src/settings';
+import { MAX_TOPIC_REQUEST_BYTES } from '../../src/shared/topic-images';
 import { jobs } from '../../src/store/schema';
 import { createFakeModel } from '../fixtures/fake-model';
 import { createHarness } from '../fixtures/harness';
+import { TOPIC_IMAGE } from '../fixtures/topic-image';
 
 const IDEA = '想学 Python';
 const GOAL = '用 Python 独立整理销售报表';
@@ -139,7 +141,7 @@ describe('通过对话添加学习主题', () => {
     await h.reply();
     const draft = await h.read();
     const confirmation = h.services.topicPlanning.confirm(h.id, draft.revision, new Date());
-    h.services.topicPlanning.addMessage(h.id, CORRECTION, draft.revision, new Date());
+    h.services.topicPlanning.addMessage(h.id, { content: CORRECTION }, draft.revision, new Date());
     await expect(confirmation).rejects.toMatchObject({ status: 409 });
     expect((await h.call('GET', '/api/topics')).body.topics).toEqual([]);
     expect((await h.read()).brief).toBeNull();
@@ -152,5 +154,81 @@ describe('通过对话添加学习主题', () => {
     expect((await h.send('长'.repeat(2001))).status).toBe(400);
     expect((await h.call('GET', '/api/topic-drafts/missing')).status).toBe(404);
     expect((await h.call('POST', `/api/topic-drafts/${h.id}/confirm`, {})).status).toBe(400);
+  });
+});
+
+describe('带图片的主题讨论', () => {
+  it('只发图片也能开始讨论，刷新和重建服务后保留图片，列表仍有可读标题', async () => {
+    const h = createHarness();
+    const created = await h.call('POST', '/api/topic-drafts', { images: [TOPIC_IMAGE] });
+    expect(created.status).toBe(201);
+    const { id } = created.body;
+    const expected = [{ role: 'user', content: '', images: [TOPIC_IMAGE] }];
+    expect(created.body.messages).toEqual(expected);
+    expect(h.calls).toEqual([]);
+    expect((await h.call('GET', `/api/topic-drafts/${id}`)).body.messages).toEqual(expected);
+    const restored = createServices({ db: h.db, model: h.model, settings: settingsSource(h.db, {}) });
+    expect(restored.topicPlanning.get(id).messages).toEqual(expected);
+    expect((await h.call('GET', '/api/topic-drafts')).body.drafts[0].idea).toBe('从图片开始的学习主题');
+    expect((await h.call('GET', '/api/topics')).body.topics).toEqual([]);
+    expect((await h.call('POST', `/api/topic-drafts/${id}/confirm`, { revision: 0 })).status).toBe(409);
+  });
+
+  it('多轮文字与图片保持对应，历史图片继续参与识别，编码不作为普通文字送给模型', async () => {
+    const h = createHarness();
+    const { id } = (await h.call('POST', '/api/topic-drafts', { idea: '看图学摄影', images: [TOPIC_IMAGE] })).body;
+    await h.call('POST', `/api/topic-drafts/${id}/reply`, { revision: 0 });
+    const second = { ...TOPIC_IMAGE, name: '补充材料.png' };
+    const sent = await h.call('POST', `/api/topic-drafts/${id}/messages`, { message: '', images: [second], revision: 1 });
+    expect(sent.status).toBe(201);
+    expect(sent.body.messages.at(-1)).toEqual({ role: 'user', content: '', images: [second] });
+    expect((await h.call('POST', `/api/topic-drafts/${id}/reply`, { revision: 2 })).status).toBe(200);
+    const request = h.requests.at(-1)!;
+    expect(request.images).toEqual([
+      { label: '第 1 条消息的第 1 张图片：学习材料.png', dataUrl: TOPIC_IMAGE.dataUrl },
+      { label: '第 3 条消息的第 1 张图片：补充材料.png', dataUrl: second.dataUrl },
+    ]);
+    expect(request.prompt).toContain('看图学摄影');
+    for (const image of request.images!) expect(request.prompt).toContain(image.label);
+    expect(request.prompt).not.toContain(TOPIC_IMAGE.dataUrl.split(',')[1]);
+    expect((await h.call('GET', `/api/topic-drafts/${id}`)).body.messages[0].images).toEqual([TOPIC_IMAGE]);
+  });
+
+  it('识图回复失败会说明模型要求，重试不丢图片或重复添加消息', async () => {
+    const h = createHarness({ networkFailures: { topic_clarification: 1 } });
+    const { id } = (await h.call('POST', '/api/topic-drafts', { images: [TOPIC_IMAGE] })).body;
+    const failed = await h.call('POST', `/api/topic-drafts/${id}/reply`, { revision: 0 });
+    expect(failed.status).toBe(502);
+    expect(failed.body.error).toContain('支持图片识别');
+    expect((await h.call('GET', `/api/topic-drafts/${id}`)).body.messages).toEqual([{ role: 'user', content: '', images: [TOPIC_IMAGE] }]);
+    const retried = await h.call('POST', `/api/topic-drafts/${id}/reply`, { revision: 0 });
+    expect(retried.status).toBe(200);
+    expect(retried.body.messages).toHaveLength(2);
+    expect(h.requests.at(-1)!.images?.[0]?.dataUrl).toBe(TOPIC_IMAGE.dataUrl);
+  });
+
+  it('创建和追加消息都拒绝无效附件，失败不改变原有讨论', async () => {
+    const h = createHarness();
+    const { id } = (await h.call('POST', '/api/topic-drafts', { idea: IDEA })).body;
+    const before = (await h.call('POST', `/api/topic-drafts/${id}/reply`, { revision: 0 })).body;
+    for (const images of [[{ ...TOPIC_IMAGE, dataUrl: 'https://example.com/test.png' }], Array(5).fill(TOPIC_IMAGE), [{ ...TOPIC_IMAGE, dataUrl: 'data:image/png;base64,@@@@' }]]) {
+      expect((await h.call('POST', '/api/topic-drafts', { idea: IDEA, images })).status).toBe(400);
+      expect((await h.call('POST', `/api/topic-drafts/${id}/messages`, { message: '补充', images, revision: 1 })).status).toBe(400);
+    }
+    expect((await h.call('GET', `/api/topic-drafts/${id}`)).body).toEqual(before);
+    expect((await h.call('GET', '/api/topic-drafts')).body.drafts).toHaveLength(1);
+  });
+
+  it('在读取过大请求体之前拒绝上传，不保存不完整消息', async () => {
+    const h = createHarness();
+    for (const path of ['/api/topic-drafts', '/api/topic-drafts/missing/messages']) {
+      const response = await h.app.request(path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Content-Length': String(MAX_TOPIC_REQUEST_BYTES + 1) },
+        body: '{}',
+      });
+      expect(response.status).toBe(413);
+    }
+    expect((await h.call('GET', '/api/topic-drafts')).body.drafts).toEqual([]);
   });
 });

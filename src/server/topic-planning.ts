@@ -3,7 +3,7 @@ import { and, desc, eq, isNull } from 'drizzle-orm';
 import type { StructuredModel } from '../ai/gateway';
 import { clarifyTopic, nameTopic } from '../ai/topic-planning';
 import { enqueue } from '../jobs/queue';
-import { TopicIdeaSchema, type TopicMessage } from '../shared/topic-planning';
+import { TopicInputSchema, type TopicInput, type TopicMessage } from '../shared/topic-planning';
 import type { Db } from '../store/db';
 import { createTopic } from '../store/repo';
 import { topicDrafts } from '../store/schema';
@@ -27,10 +27,10 @@ export function createTopicPlanning({ db, model }: { db: Db; model: StructuredMo
       .from(topicDrafts).where(isNull(topicDrafts.topicId)).orderBy(desc(topicDrafts.updatedAt)).all();
   }
 
-  function create(idea: string, now: Date) {
-    const text = TopicIdeaSchema.parse(idea);
+  function create(input: TopicInput, now: Date) {
+    const message = TopicInputSchema.parse(input);
     const id = randomUUID();
-    db.insert(topicDrafts).values({ id, idea: text, messages: [{ role: 'user', content: text }], createdAt: now, updatedAt: now }).run();
+    db.insert(topicDrafts).values({ id, idea: message.content || '从图片开始的学习主题', messages: [{ role: 'user', ...message }], createdAt: now, updatedAt: now }).run();
     return get(id);
   }
 
@@ -40,13 +40,13 @@ export function createTopicPlanning({ db, model }: { db: Db; model: StructuredMo
   }
 
   /** 先保存输入并撤销旧摘要，回复失败或刷新时仍可继续这轮对话。 */
-  function addMessage(id: string, message: string, revision: number, now: Date) {
-    const text = TopicIdeaSchema.parse(message);
+  function addMessage(id: string, input: TopicInput, revision: number, now: Date) {
+    const message = TopicInputSchema.parse(input);
     return db.transaction(() => {
       const draft = get(id);
       requireEditable(draft, revision);
       if (draft.messages.at(-1)?.role === 'user') throw new LearningError('上一条消息还在等待回复，请先重试回复', 409);
-      const messages: TopicMessage[] = [...draft.messages, { role: 'user', content: text }];
+      const messages: TopicMessage[] = [...draft.messages, { role: 'user', ...message }];
       db.update(topicDrafts).set({ messages, brief: null, revision: revision + 1, updatedAt: now }).where(eq(topicDrafts.id, id)).run();
       return get(id);
     });
@@ -66,7 +66,10 @@ export function createTopicPlanning({ db, model }: { db: Db; model: StructuredMo
       try {
         result = await clarifyTopic(model, draft.messages);
       } catch {
-        throw new LearningError('暂时没能生成回复，已保存你的消息。请重试；若持续失败，请检查设置中的文本模型。', 502);
+        const hint = draft.messages.some(message => message.images?.length)
+          ? '若持续失败，请检查设置中的文本模型是否支持图片识别。'
+          : '若持续失败，请检查设置中的文本模型。';
+        throw new LearningError(`暂时没能生成回复，已保存你的消息。请重试；${hint}`, 502);
       }
       const messages: TopicMessage[] = [...draft.messages, { role: 'assistant', content: result.reply, brief: result.brief }];
       const saved = db.update(topicDrafts).set({ messages, brief: result.brief, revision: revision + 1, updatedAt: now })

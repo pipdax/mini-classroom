@@ -2,6 +2,7 @@ import { MockLanguageModelV4 } from 'ai/test';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { AiOutputError, type TextModelConfig, createStructuredModel, illustratorFromConfig, modelFromConfig } from '../../src/ai/gateway';
+import { TOPIC_IMAGE } from '../fixtures/topic-image';
 
 /** 依次返回给定文本的 Mock 模型，并记录调用次数 */
 function mockModel(texts: string[]) {
@@ -49,6 +50,22 @@ describe('结构化生成网关', () => {
     const { model, calls } = mockModel(['{"score": -1}']);
     await expect(createStructuredModel(model, { maxAttempts: 3 }).generate(request)).rejects.toBeInstanceOf(AiOutputError);
     expect(calls()).toBe(3);
+  });
+
+  it('将图片作为完整图像内容传给模型，结构化输出重试时仍携带图片', async () => {
+    const { model } = mockModel(['无效输出', '{"score": 3}']);
+    await expect(createStructuredModel(model).generate({
+      ...request, images: [{ label: '用户提供的学习材料', dataUrl: TOPIC_IMAGE.dataUrl }],
+    })).resolves.toEqual({ score: 3 });
+    expect(model.doGenerateCalls).toHaveLength(2);
+    for (const call of model.doGenerateCalls) {
+      const user = call.prompt.find(message => message.role === 'user')!;
+      expect(user.content).toEqual([
+        { type: 'text', text: '用户提示' },
+        { type: 'text', text: '用户提供的学习材料' },
+        expect.objectContaining({ type: 'file', mediaType: 'image/png', data: { type: 'data', data: TOPIC_IMAGE.dataUrl.split(',')[1] } }),
+      ]);
+    }
   });
 });
 

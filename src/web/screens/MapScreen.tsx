@@ -277,6 +277,8 @@ export function PointPanel({ pointId, map, onChanged, closeTo }: { pointId: stri
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [changing, setChanging] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const busy = changing || deleting;
   const point = map.points.find((p) => p.id === pointId);
   const byId = new Map(map.points.map((p) => [p.id, p]));
   const lastLesson = detail.data ? detail.data.records.map((r) => r.kind).lastIndexOf('lesson') : -1;
@@ -288,7 +290,7 @@ export function PointPanel({ pointId, map, onChanged, closeTo }: { pointId: stri
   }, [discussing]);
 
   async function changeLearning() {
-    if (!detail.data || changing) return;
+    if (!detail.data || busy) return;
     const excluded = !detail.data.excluded;
     setChanging(true);
     setError('');
@@ -305,7 +307,9 @@ export function PointPanel({ pointId, map, onChanged, closeTo }: { pointId: stri
   }
 
   async function relearn() {
+    if (busy) return;
     if (!window.confirm('重新学习会把这个知识点退回"理解"阶段：下一节微课堂换一种讲法重讲，答对后复习安排从头开始。确定吗？')) return;
+    setChanging(true);
     setError('');
     try {
       await api.relearn([pointId]);
@@ -314,6 +318,25 @@ export function PointPanel({ pointId, map, onChanged, closeTo }: { pointId: stri
       void detail.reload();
     } catch (e) {
       setError((e as Error).message);
+    } finally {
+      setChanging(false);
+    }
+  }
+
+  async function deletePoint() {
+    if (!detail.data || busy) return;
+    if (!window.confirm(`确定删除「${detail.data.title}」？这个知识点的学习内容、作答记录和相关提问也会一起删除，无法恢复。其他知识点会保留。`)) return;
+    setDeleting(true);
+    setError('');
+    setMessage('');
+    try {
+      await api.deletePoint(pointId);
+      await onChanged();
+      navigate(closeTo);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -347,14 +370,17 @@ export function PointPanel({ pointId, map, onChanged, closeTo }: { pointId: stri
             </p>
           ) : null}
           <div className="actions-row">
-            <button type="button" className="btn small" onClick={changeLearning} disabled={changing}>
+            <button type="button" className="btn small" onClick={changeLearning} disabled={busy}>
               {changing ? '保存中…' : detail.data.excluded ? '重新加入学习' : '设为不学'}
             </button>
             {detail.data.canRelearn && (
-              <button type="button" className="btn small ghost" onClick={relearn} disabled={changing}>
+              <button type="button" className="btn small ghost" onClick={relearn} disabled={busy}>
                 重新学习
               </button>
             )}
+            <button type="button" className="btn small danger filled" onClick={deletePoint} disabled={busy}>
+              {deleting ? '删除中…' : '删除知识点'}
+            </button>
           </div>
           <p className="muted small" style={{ marginTop: 8 }}>
             {detail.data.excluded ? '不再安排新学和复习，随时可以重新加入。' : '不想学这部分？设为不学后保留记录，随时可恢复。'}

@@ -125,6 +125,7 @@ export const api = {
 
   map: () => request<CognitiveMap>('GET', '/api/map'),
   point: (pointId: string) => request<PointDetail>('GET', `/api/points/${pointId}`),
+  deletePoint: (pointId: string) => request<{ ok: boolean }>('DELETE', `/api/points/${pointId}`),
   setLearningExcluded: (pointId: string, excluded: boolean) =>
     request<{ id: string; excluded: boolean }>('PATCH', `/api/points/${pointId}/learning`, { excluded }),
   reviewDays: (topicId?: string) => request<{ days: ReviewDay[] }>('GET', `/api/review-days?${query({ timeZone, topicId })}`),

@@ -10,7 +10,7 @@ import { requestClassification } from '../jobs/classify-domains';
 import { enqueue } from '../jobs/queue';
 import type { Db } from '../store/db';
 import { getTopic, loadExistingKnowledge, loadPoints, loadStates, saveState, wasDecomposed } from '../store/repo';
-import { attempts, cheatsheets, domains, existingKnowledge, items, knowledgePoints, memoryStates, relations, sessionItems, sessions, topics } from '../store/schema';
+import { asks, askThreads, attempts, cheatsheets, domains, existingKnowledge, illustrations, items, knowledgePoints, memoryStates, placements, relations, sessionItems, sessions, topics } from '../store/schema';
 import { LearningError, dayFormatter, dayRange, formLabel, itemBody, toRecord } from './views';
 
 export interface KnowledgeDeps {
@@ -145,6 +145,37 @@ export function createKnowledge({ db, settings }: KnowledgeDeps) {
       });
     }
     return { id: pointId, excluded };
+  }
+
+  /** 删除知识点及其内容和记录，保留其他知识点及课程。 */
+  function deletePoint(pointId: string, now: Date) {
+    const point = db.select().from(knowledgePoints).where(eq(knowledgePoints.id, pointId)).get();
+    if (!point) throw new LearningError('知识点不存在或已删除', 404);
+    db.transaction((tx) => {
+      const pointItems = tx.select({ id: items.id }).from(items).where(eq(items.knowledgePointId, pointId));
+      const pointThreads = tx.select({ id: askThreads.id }).from(askThreads).where(eq(askThreads.knowledgePointId, pointId));
+      tx.delete(asks).where(or(eq(asks.knowledgePointId, pointId), inArray(asks.threadId, pointThreads))).run();
+      tx.delete(askThreads).where(eq(askThreads.knowledgePointId, pointId)).run();
+      tx.delete(attempts).where(inArray(attempts.itemId, pointItems)).run();
+      tx.delete(sessionItems).where(inArray(sessionItems.itemId, pointItems)).run();
+      tx.delete(illustrations).where(inArray(illustrations.itemId, pointItems)).run();
+      tx.delete(items).where(eq(items.knowledgePointId, pointId)).run();
+      tx.delete(relations).where(or(eq(relations.fromId, pointId), eq(relations.toId, pointId))).run();
+      tx.delete(memoryStates).where(eq(memoryStates.knowledgePointId, pointId)).run();
+      tx.delete(knowledgePoints).where(eq(knowledgePoints.id, pointId)).run();
+
+      const placement = tx.select().from(placements).where(eq(placements.topicId, point.topicId)).get();
+      if (placement) {
+        tx.update(placements).set({
+          startIds: (placement.startIds as string[]).filter((id) => id !== pointId),
+          probes: (placement.probes as { pointId: string }[]).filter((probe) => probe.pointId !== pointId),
+          answers: (placement.answers as { pointId: string }[]).filter((answer) => answer.pointId !== pointId),
+        }).where(eq(placements.topicId, point.topicId)).run();
+      }
+      // 删除前置知识点后，后续知识点可能已经可以开始学习。
+      enqueue(tx, 'fill_pool', { now: now.toISOString() }, now, { dedupe: true });
+    });
+    return { ok: true };
   }
 
   /**
@@ -416,6 +447,7 @@ export function createKnowledge({ db, settings }: KnowledgeDeps) {
     cognitiveMap,
     pointDetail,
     setLearningExcluded,
+    deletePoint,
     reviewDays,
     dayReview,
     relearnPoints,

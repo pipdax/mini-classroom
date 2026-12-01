@@ -473,6 +473,9 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
     const before = stateFromJson(attempt.stateBefore);
 
     db.transaction((tx) => {
+      if (!tx.select({ id: attempts.id }).from(attempts).where(eq(attempts.id, attemptId)).get()) {
+        throw new LearningError('作答记录已删除，无法保存申诉结果', 404);
+      }
       if (verdict.outcome !== 'rejected' && before) saveState(tx, item.knowledgePointId, before, now);
       if (verdict.outcome === 'accepted') {
         tx.update(attempts).set({ appeal, correct: true, errorType: null, applied: false }).where(eq(attempts.id, attemptId)).run();
@@ -620,7 +623,10 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
     if (!sameContentGuidance(generationSettings.contentGuidance, currentSettings().contentGuidance)) {
       throw new LearningError('生成期间引导词已更新，请重新开始，新内容将按最新要求准备。', 409);
     }
+    const currentPointIds = new Set(loadPoints(db).map((point) => point.id));
+    let applied = 0;
     const replaced = picked.map((item, i): PoolItem => {
+      if (!currentPointIds.has(item.knowledgePointId)) return item;
       const result = results[i]!;
       if (result.status === 'rejected') {
         console.warn(`按补充说明生成失败，沿用原内容（${item.kind} / ${item.knowledgePointId}）：${String(result.reason)}`);
@@ -630,9 +636,10 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
         tx.update(items).set({ status: 'void' }).where(eq(items.id, item.id)).run();
         return saveGeneratedItem(tx, result.value, now);
       });
+      applied += 1;
       return { ...item, id, estSeconds: result.value.estSeconds };
     });
-    return { items: replaced, applied: results.filter((r) => r.status === 'fulfilled').length };
+    return { items: replaced, applied };
   }
 
   /**

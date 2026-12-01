@@ -120,12 +120,13 @@ export function createHandlers(deps: HandlerDeps): JobHandlers {
             probeIds,
           });
           const now = clock();
+          const currentIds = new Set(loadPoints(db).filter((point) => point.topicId === topicId && !point.excluded).map((point) => point.id));
           db.transaction((tx) => {
             for (const text of plan.existingKnowledge) {
               tx.insert(existingKnowledge).values({ id: randomUUID(), topicId, text, createdAt: now }).run();
             }
             tx.update(placements)
-              .set({ startIds: plan.likelyKnownIds, probes: plan.probes })
+              .set({ startIds: plan.likelyKnownIds.filter((id) => currentIds.has(id)), probes: plan.probes.filter((probe) => currentIds.has(probe.pointId)) })
               .where(eq(placements.topicId, topicId))
               .run();
             tx.update(topics).set({ placementStatus: 'testing' }).where(eq(topics.id, topicId)).run();
@@ -158,8 +159,9 @@ export function createHandlers(deps: HandlerDeps): JobHandlers {
             ...contextOf(point, byId, { state }),
             existingTitles: points.filter((p) => p.topicId === point.topicId).map((p) => p.title),
           });
-          if (loadPoints(db).find((p) => p.id === knowledgePointId)?.excluded) return;
-          addPoints(db, point, result.knowledgePoints.map((k) => ({ ...k, prerequisite: true })), 'decomposed', clock());
+          const currentPoint = loadPoints(db).find((p) => p.id === knowledgePointId);
+          if (!currentPoint || currentPoint.excluded) return;
+          addPoints(db, currentPoint, result.knowledgePoints.map((k) => ({ ...k, prerequisite: true })), 'decomposed', clock());
           requestClassification(db, clock());
         } catch (error) {
           // 结构始终不合法：放弃拆解，知识点照常按原方式教

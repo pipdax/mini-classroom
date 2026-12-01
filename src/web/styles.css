@@ -156,6 +156,9 @@ a.row-card:hover, button.row-card:hover { border-color: var(--control); }
 .action-area { margin-top: 28px; max-width: 760px; }
 .composer { max-width: 760px; }
 .btn.danger { color: var(--negative); }
+.btn.danger.filled { background: var(--negative); border-color: var(--negative); color: #ffffff; }
+.btn.danger.filled:hover:not(:disabled) { background: #912018; border-color: #912018; }
+.btn.danger.filled:disabled { opacity: 0.6; }
 .btn svg { width: 16px; height: 16px; }
 .field { display: grid; gap: 8px; }
 .field > label, .field > .label { font-weight: 500; }

@@ -63,6 +63,10 @@ export function createAsking({ db, model }: AskingDeps) {
       quote: input.quote,
       history: history.map((a) => ({ question: a.quote ? `关于「${a.quote}」：${a.question}` : a.question, answer: a.answer })),
     });
+    requireThread(thread.id);
+    if (pointId && !db.select({ id: knowledgePoints.id }).from(knowledgePoints).where(eq(knowledgePoints.id, pointId)).get()) {
+      throw new LearningError('知识点已删除，无法保存这次提问', 404);
+    }
     const row = {
       id: randomUUID(),
       threadId: thread.id,

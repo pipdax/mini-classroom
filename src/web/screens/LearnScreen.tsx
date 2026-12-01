@@ -122,7 +122,7 @@ function SessionFlow(props: { session: Session; notice?: string; onFinished: (re
     return (
       <section className="panel">
         <h1>本节无需继续考查</h1>
-        <p className="muted">课程已按新的复习强度调整，学习记录已保留。</p>
+        <p className="muted">本节已没有需要继续学习的内容，可以结束这一节。</p>
         {error && <p className="error-text" role="alert">{error}</p>}
         <button type="button" className="btn primary" onClick={finish} disabled={busy}>完成这一节</button>
       </section>

@@ -51,11 +51,14 @@ export async function fillPool({ db, model, settings, clock, illustrations }: Fi
   const known = loadExistingKnowledge(db).map((k) => k.text);
   const results = await settleWithLimit(
     needs.map((need) => async () => {
-      const excluded = () => db.select().from(memoryStates).where(eq(memoryStates.knowledgePointId, need.knowledgePointId)).get()?.excluded;
-      if (excluded() || !settingsCurrent()) return;
+      const canLearn = () => {
+        const state = db.select().from(memoryStates).where(eq(memoryStates.knowledgePointId, need.knowledgePointId)).get();
+        return state !== undefined && !state.excluded;
+      };
+      if (!canLearn() || !settingsCurrent()) return;
       const ctx = contextOf(byId.get(need.knowledgePointId)!, byId, { state: states.get(need.knowledgePointId) ?? UNLEARNED, existingKnowledge: known });
       const generated = await generateItem(model, ctx, need, { illustrations, contentGuidance: generationSettings.contentGuidance });
-      if (excluded() || !settingsCurrent()) return;
+      if (!canLearn() || !settingsCurrent()) return;
       saveGeneratedItem(db, generated, clock());
       return true;
     }),

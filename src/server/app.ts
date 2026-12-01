@@ -216,6 +216,7 @@ export function createApp({ services, clock, frontendUrl, webRoot }: AppDeps) {
 
   app.get('/api/map', (c) => c.json(knowledge.cognitiveMap(clock())));
   app.get('/api/points/:id', (c) => c.json(knowledge.pointDetail(c.req.param('id'))));
+  app.delete('/api/points/:id', (c) => c.json(knowledge.deletePoint(c.req.param('id'), clock())));
   app.patch('/api/points/:id/learning', async (c) =>
     c.json(knowledge.setLearningExcluded(c.req.param('id'), (await body(c, LearningChoiceBody)).excluded, clock())),
   );

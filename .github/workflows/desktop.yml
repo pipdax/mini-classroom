@@ -59,8 +59,20 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
+      - name: 核对版本标签
+        if: github.ref_type == 'tag'
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+          const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
+          if (process.env.GITHUB_REF_NAME !== `v${version}`) {
+            throw new Error('版本标签必须与 package.json 的版本号一致。');
+          }
+          NODE
       - name: 按锁文件安装
         run: pnpm install --frozen-lockfile
+      - name: 依赖漏洞检查
+        run: pnpm audit --audit-level=moderate --registry=https://registry.npmjs.org
       - name: 类型检查
         run: pnpm typecheck
       - name: 自动测试
@@ -105,3 +117,45 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
+
+  release:
+    name: 发布桌面测试版
+    needs: package
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
+      - name: 下载本次构建的四个平台产物
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern 'desktop-*' --dir dist/release-artifacts
+      - name: 核对安装包与校验值
+        run: node scripts/prepare-release.mjs
+      - name: 生成发布说明
+        run: |
+          cat > "$RUNNER_TEMP/release-notes.md" <<'NOTES'
+          本版本为桌面测试版。macOS Apple 芯片 / Intel、Windows x64、Linux x64 均已完成自动构建和打包应用启动检查。
+
+          安装包尚未完成 macOS 开发者签名、公证和 Windows 代码签名。完整安装、覆盖升级和卸载的人工验收范围请查看仓库的发布检查说明。
+
+          下载适合自己电脑的安装包，并使用附件 SHA256SUMS.txt 核对文件。源码压缩包由 GitHub 自动提供。
+
+          NOTES
+          gh api --method POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$GITHUB_REF_NAME" --jq .body >> "$RUNNER_TEMP/release-notes.md"
+      - name: 创建预发布版 Release 并上传安装包
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/release/* \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --latest=false \
+            --title "微课堂 $GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/release-notes.md"

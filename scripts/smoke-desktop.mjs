@@ -71,9 +71,10 @@ try {
   } finally {
     if (repeatedLaunch.exitCode === null) repeatedLaunch.kill();
   }
-  await first.page.getByRole('link', { name: '设置', exact: true }).click();
+  const navigation = first.page.getByRole('navigation', { name: '主导航' });
+  await navigation.getByRole('link', { name: '设置', exact: true }).click();
   await first.page.getByRole('heading', { name: '设置', exact: true }).waitFor();
-  await first.page.getByRole('link', { name: '个性化', exact: true }).click();
+  await navigation.getByRole('link', { name: '个性化', exact: true }).click();
   await first.page.getByRole('heading', { name: '个性化', exact: true }).waitFor();
   // 通过页面正在使用的接口写入真实数据库，不访问模型服务。
   const saved = await first.page.evaluate(async () => {

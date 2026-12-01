@@ -112,6 +112,46 @@ describe('安装版导入资格', () => {
 });
 
 describe('旧版数据库导入', () => {
+  it('v1.2.0 原地升级保留学习记录和设置，只移除已取消的联结练习', () => {
+    const source = database('upgrade.sqlite', historicalMigrations(8));
+    source.$client.exec(`
+      INSERT INTO topics (id, title, created_at) VALUES ('topic', '旧版主题', 1);
+      INSERT INTO knowledge_points (id, topic_id, title, summary, position) VALUES ('point', 'topic', '旧版知识点', '保留内容', 0);
+      INSERT INTO memory_states (knowledge_point_id, stage, card, updated_at) VALUES ('point', 'recall', '{"due":"2026-12-02T00:00:00Z"}', 1);
+      INSERT INTO sessions (id, started_at, budget_seconds) VALUES ('session', 1, 600);
+      INSERT INTO items (id, knowledge_point_id, kind, form, question_form, content, est_seconds, created_at)
+        VALUES ('lesson', 'point', 'lesson', 'analogy', 'mcq', '{"explanation":"原有讲解"}', 60, 1),
+               ('connection', 'point', 'connection', 'connection', 'connection', '{}', 30, 1);
+      INSERT INTO session_items (session_id, item_id, position, purpose)
+        VALUES ('session', 'lesson', 0, 'new'), ('session', 'connection', 1, 'connection');
+      INSERT INTO attempts (id, item_id, session_id, answer, correct, applied, created_at)
+        VALUES ('answer', 'lesson', 'session', '{"choice":1}', 1, 1, 1),
+               ('connection-answer', 'connection', 'session', '{"text":"原有联结"}', 1, 1, 1);
+      INSERT INTO existing_knowledge (id, text, created_at) VALUES ('known', '已有知识', 1);
+      INSERT INTO connections (id, from_point_id, to_existing_id, quote, relation, attempt_id, created_at)
+        VALUES ('link', 'point', 'known', '原有联结', '关联', 'connection-answer', 1);
+      INSERT INTO illustrations (id, item_id, prompt, status, image, media_type, created_at)
+        VALUES ('image', 'lesson', '原有插画', 'ready', X'000A7FFF', 'image/png', 1);
+      INSERT INTO app_settings (key, value, updated_at) VALUES ('user_settings', '{"sessionMinutes":17}', 1);
+    `);
+    const tables = ['topics', 'knowledge_points', 'memory_states', 'sessions', 'illustrations', 'existing_knowledge', 'app_settings'];
+    const expected = tables.map((table) => ({ table, rows: source.$client.prepare(`SELECT * FROM ${table}`).all() }));
+    const lesson = source.$client.prepare("SELECT * FROM items WHERE id = 'lesson'").get();
+    const answer = source.$client.prepare("SELECT * FROM attempts WHERE id = 'answer'").get();
+    source.$client.close();
+
+    const upgraded = database('upgrade.sqlite');
+    for (const { table, rows } of expected) expect(upgraded.$client.prepare(`SELECT * FROM ${table}`).all()).toMatchObject(rows);
+    expect(upgraded.$client.prepare('SELECT * FROM items').all()).toMatchObject([lesson]);
+    expect(upgraded.$client.prepare('SELECT * FROM attempts').all()).toMatchObject([answer]);
+    expect(upgraded.select().from(schema.sessionItems).all()).toEqual([{ sessionId: 'session', itemId: 'lesson', position: 0, purpose: 'new' }]);
+    expect(upgraded.$client.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'connections'").get()).toBeUndefined();
+    expect(upgraded.$client.pragma('foreign_key_check')).toEqual([]);
+    const after = learningRows(upgraded);
+    upgraded.$client.close();
+    expect(learningRows(database('upgrade.sqlite'))).toEqual(after);
+  });
+
   it('读取未合并的 WAL，完整保留学习记录、图片和模型配置，源内容不变', async () => {
     const source = database('source.sqlite');
     source.$client.pragma('wal_autocheckpoint = 0');

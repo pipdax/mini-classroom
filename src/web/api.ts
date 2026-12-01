@@ -105,6 +105,8 @@ export const api = {
   /** 开始下一节；fresh 为构建新一节（提前结束未完成的一节，没备好内容时当场生成） */
   nextSession: (options: { guidance?: string; fresh?: boolean } = {}) =>
     request<NextSession>('POST', '/api/sessions/next', { ...options, device: currentDevice(), timeZone }),
+  regenerateItem: (sessionId: string, itemId: string) =>
+    request<{ item: SessionItem }>('POST', `/api/sessions/${sessionId}/items/${itemId}/regenerate`),
   submitAttempt: (body: { sessionId: string; itemId: string; answer: Answer; durationMs: number }) =>
     request<AttemptResult>('POST', '/api/attempts', body),
   rate: (attemptId: string, selfRating: 'hard' | 'good' | 'easy') =>

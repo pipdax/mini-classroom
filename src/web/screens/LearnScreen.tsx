@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { type FinishResult, type Session, type SessionItem, api } from '../api';
 import { AskPanel, type AskPanelHandle } from '../components/AskPanel';
 import { DomainReview } from '../components/DomainReview';
+import { Icon } from '../components/Icon';
 import { SelectionToAsk } from '../components/SelectionToAsk';
 import { AnswerArea, type Draft, QuestionStem, canSubmit, initialDraft } from '../components/Questions';
 import { ERROR_LABEL, OPTION_LETTERS, PURPOSE_LABEL } from '../labels';
@@ -51,12 +52,27 @@ function SessionFlow(props: { session: Session; notice?: string; onFinished: (re
   const [finishing, setFinishing] = useState(false);
   const [changing, setChanging] = useState(false);
   const [answering, setAnswering] = useState(false);
+  const [regenerating, setRegenerating] = useState(false);
   const [error, setError] = useState('');
   const askRef = useRef<AskPanelHandle>(null);
   const item = session.items[index]!;
   const nextIndex = session.items.findIndex((it, i) => i > index && !it.excluded && (!results[it.id] || results[it.id]!.needsRating));
   const isLast = nextIndex === -1;
-  const busy = finishing || changing || answering;
+  const busy = finishing || changing || answering || regenerating;
+
+  async function regenerateItem() {
+    if (busy || results[item.id]) return;
+    setRegenerating(true);
+    setError('');
+    try {
+      const replacement = await api.regenerateItem(session.id, item.id);
+      setSession((prev) => ({ ...prev, items: prev.items.map((entry) => entry.id === item.id ? replacement.item : entry) }));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setRegenerating(false);
+    }
+  }
 
   async function changeLearning(pointId: string, excluded: boolean) {
     if (busy) return;
@@ -144,6 +160,8 @@ function SessionFlow(props: { session: Session; notice?: string; onFinished: (re
           onNext={next}
           isLast={isLast}
           busy={busy}
+          regenerating={regenerating}
+          onRegenerate={regenerateItem}
           onExclude={() => changeLearning(item.knowledgePointId, true)}
           onWorkingChange={setAnswering}
           onAsk={() => askRef.current?.focus()}
@@ -196,12 +214,14 @@ function ItemView(props: {
   onNext: () => void;
   isLast: boolean;
   busy: boolean;
+  regenerating: boolean;
+  onRegenerate: () => Promise<void>;
   onExclude: () => Promise<void>;
   onWorkingChange: (working: boolean) => void;
   /** 打开提问框 */
   onAsk: () => void;
 }) {
-  const { sessionId, item, position, result, onResult, onNext, isLast, busy, onExclude, onWorkingChange, onAsk } = props;
+  const { sessionId, item, position, result, onResult, onNext, isLast, busy, regenerating, onRegenerate, onExclude, onWorkingChange, onAsk } = props;
   const shownAt = useRef(Date.now());
   const [draft, setDraft] = useState<Draft>(() => initialDraft(item.question));
   const [submitting, setSubmitting] = useState(false);
@@ -284,9 +304,14 @@ function ItemView(props: {
   return (
     <article>
       <header className="item-head">
-        <h1 ref={titleRef} tabIndex={-1}>
-          {item.title}
-        </h1>
+        <div className="item-title-row">
+          <h1 ref={titleRef} tabIndex={-1}>{item.title}</h1>
+          <button type="button" className="btn small ghost" onClick={onRegenerate} disabled={busy || !!result}
+            title={result ? '已提交的内容保留供回看，不能重新生成' : '重新生成当前这一项讲解和题目'} aria-busy={regenerating}>
+            <Icon name="refresh" />
+            {regenerating ? '生成中…' : '重新生成'}
+          </button>
+        </div>
         <span>{position}</span>
         <span>· {item.topicTitle}</span>
         <span>· {item.formLabel}</span>

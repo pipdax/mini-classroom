@@ -247,7 +247,9 @@ a.row-card:hover, button.row-card:hover { border-color: var(--control); }
 .rail-item.excluded { color: var(--muted); }
 .rail-item .restore-learning { flex: none; margin: 0; }
 .item-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--muted); font-size: var(--fs-small); }
-.item-head h1 { font-size: 24px; line-height: 1.3; font-weight: 600; color: var(--text); flex-basis: 100%; margin-bottom: 2px; }
+.item-title-row { display: flex; align-items: flex-start; gap: 12px; width: 100%; margin-bottom: 2px; }
+.item-title-row > .btn { flex: none; }
+.item-head h1 { font-size: 24px; line-height: 1.3; font-weight: 600; color: var(--text); flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .item-head h1:focus { outline: none; }
 /* 这一项的任务：标题之后、内容之前，告诉用户接下来做什么 */
 .task { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 14px 0 24px; padding: 10px 14px; border-radius: var(--radius-inner); background: var(--surface); }

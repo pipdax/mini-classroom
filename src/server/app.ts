@@ -189,6 +189,9 @@ export function createApp({ services, clock, frontendUrl, webRoot }: AppDeps) {
     return c.json(await learning.nextSession(clock(), { guidance: guidance || undefined, device, timeZone, fresh }));
   });
   app.post('/api/sessions/:id/finish', (c) => c.json(learning.finishSession(c.req.param('id'), clock())));
+  app.post('/api/sessions/:id/items/:itemId/regenerate', async (c) =>
+    c.json(await learning.regenerateSessionItem(c.req.param('id'), c.req.param('itemId'), clock())),
+  );
   app.post('/api/attempts', async (c) => c.json(await learning.submitAttempt(await body(c, AttemptBody), clock()), 201));
   app.post('/api/attempts/:id/rating', async (c) =>
     c.json(learning.rateAttempt(c.req.param('id'), (await body(c, RatingBody)).selfRating, clock())),

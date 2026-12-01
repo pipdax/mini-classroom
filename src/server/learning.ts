@@ -92,6 +92,7 @@ const LAST_REVISIT_KEY = 'last_topic_revisit';
 export function createLearning({ db, model, settings: currentSettings, illustrator }: LearningDeps) {
   /** 当前配置了画图模型时，讲解可以配插画 */
   const illustrationsOn = () => illustrator?.() !== undefined;
+  const regeneratingItems = new Set<string>();
 
   // ---------- 学习主题 ----------
 
@@ -332,6 +333,61 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
       tx.update(sessions).set({ reviewIntensity: intensity }).where(eq(sessions.id, session.id)).run();
       return saved;
     });
+  }
+
+  /** 重新生成本节尚未作答的一项；新内容准备成功后才替换，保留知识点、形式和顺序。 */
+  async function regenerateSessionItem(sessionId: string, itemId: string, now: Date) {
+    function requireUnansweredItem() {
+      const item = requireSessionItem(sessionId, itemId);
+      const answered = db.select({ id: attempts.id }).from(attempts)
+        .where(and(eq(attempts.sessionId, sessionId), eq(attempts.itemId, itemId))).get();
+      if (answered) throw new LearningError('这一项已经提交，保留原内容供回看，不能重新生成', 409);
+      return item;
+    }
+
+    const item = requireUnansweredItem();
+    if (regeneratingItems.has(itemId)) throw new LearningError('这一项正在重新生成，请稍候', 409);
+    regeneratingItems.add(itemId);
+    try {
+      const session = db.select().from(sessions).where(eq(sessions.id, sessionId)).get()!;
+      const generationSettings = currentSettings();
+      const points = loadPoints(db);
+      const byId = new Map(points.map((point) => [point.id, point]));
+      const state = loadStates(db).get(item.knowledgePointId);
+      const context = contextOf(byId.get(item.knowledgePointId)!, byId, {
+        guidance: [session.guidance, '请重新编写这一项内容，换用不同的例子和题目，保持知识点与教学目标不变。'].filter(Boolean).join('\n\n'),
+        state,
+        existingKnowledge: loadExistingKnowledge(db).map((knowledge) => knowledge.text),
+      });
+      let generated;
+      try {
+        generated = await generateItem(model, context, needOf(item), {
+          illustrations: illustrationsOn(), contentGuidance: generationSettings.contentGuidance,
+        });
+      } catch {
+        throw new LearningError('重新生成失败，原内容已保留，请重试。', 502);
+      }
+
+      const newItemId = db.transaction((tx) => {
+        // 等待模型期间可能已作答、结束课堂、改变学习状态或调整本节复习强度。
+        requireUnansweredItem();
+        const currentSession = tx.select().from(sessions).where(eq(sessions.id, sessionId)).get()!;
+        if (currentSession.reviewIntensity !== session.reviewIntensity
+          || JSON.stringify(loadStates(tx).get(item.knowledgePointId)) !== JSON.stringify(state)
+          || !sameContentGuidance(generationSettings.contentGuidance, currentSettings().contentGuidance)) {
+          throw new LearningError('课程或学习要求已发生变化，请刷新后重新生成。', 409);
+        }
+        const id = saveGeneratedItem(tx, generated, now);
+        markItemsUsed(tx, [id]);
+        tx.update(sessionItems).set({ itemId: id })
+          .where(and(eq(sessionItems.sessionId, sessionId), eq(sessionItems.itemId, itemId))).run();
+        tx.update(items).set({ status: 'void' }).where(eq(items.id, itemId)).run();
+        return id;
+      });
+      return { item: viewSession(sessionId).items.find((entry) => entry.id === newItemId)! };
+    } finally {
+      regeneratingItems.delete(itemId);
+    }
   }
 
   // ---------- 作答 ----------
@@ -715,6 +771,7 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
     nextSession,
     previewNext,
     updateCurrentReviewIntensity,
+    regenerateSessionItem,
     submitAttempt,
     rateAttempt,
     appealAttempt,

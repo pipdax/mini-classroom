@@ -61,6 +61,7 @@
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { margin: 0; background: var(--chrome); color: var(--text); font: var(--fs-body)/20px var(--font); -webkit-font-smoothing: antialiased; }
+#root { isolation: isolate; }
 h1, h2, h3, h4, p, figure, ul, ol, dl, dd, blockquote { margin: 0; }
 ul[class], ol[class] { padding: 0; list-style: none; }
 img, svg, video { display: block; max-width: 100%; }
@@ -100,11 +101,8 @@ a { color: inherit; text-decoration: none; }
 .title-row .sub { margin-top: 6px; color: var(--muted); }
 .title-row .actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .title-row .topic-actions { align-items: center; }
-.topic-review-control { position: relative; display: inline-flex; align-items: center; gap: 8px; height: var(--control-height); padding-left: 14px; border: 1px solid var(--control); border-radius: var(--radius-control); background: var(--ground); color: var(--muted); transition: background-color var(--t-hover) ease; }
+.select.topic-review-control { width: auto; height: var(--control-height); padding: 0 14px; border-radius: var(--radius-control); }
 .topic-review-control:hover { background: var(--active); }
-.topic-review-control select { appearance: none; height: 100%; padding: 0 30px 0 0; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text); cursor: pointer; }
-.topic-review-control select:disabled { color: var(--muted); cursor: wait; }
-.topic-review-control svg { position: absolute; right: 10px; width: 14px; height: 14px; transform: rotate(90deg); pointer-events: none; }
 .back-link { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 12px; color: var(--muted); }
 .back-link:hover { color: var(--text); }
 .back-link svg { width: 14px; height: 14px; flex: none; }
@@ -175,6 +173,27 @@ a.row-card:hover, button.row-card:hover { border-color: var(--control); }
 .textarea.code { font-family: var(--font-code); font-size: 13px; line-height: 20px; }
 .input:hover, .select:hover, .textarea:hover { border-color: #b9bfb8; }
 .input::placeholder, .textarea::placeholder { color: var(--faint); }
+.select { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; text-align: left; cursor: pointer; }
+.select[data-popup-open] { border-color: var(--accent); }
+.select:disabled { background: var(--surface); color: var(--muted); cursor: not-allowed; }
+.select-prefix { flex: none; color: var(--muted); }
+.select-value { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.select-caret { display: flex; flex: none; color: var(--muted); }
+.select-caret svg { width: 14px; height: 14px; transform: rotate(90deg); transition: transform var(--t-hover) ease; }
+.select[data-popup-open] .select-caret svg { transform: rotate(-90deg); }
+/* 下拉菜单浮在页面上方，与各处选择框共用配色和选中状态。 */
+.dropdown-positioner { z-index: 80; outline: 0; }
+.dropdown-popup { width: max(var(--anchor-width), 180px); max-width: calc(100vw - 16px); border: 1px solid var(--control); border-radius: var(--radius-inner); background: var(--ground); color: var(--text); box-shadow: 0 10px 28px rgba(31, 32, 29, .12); overflow: hidden; outline: 0; /* taste-skill-ignore：浮层菜单 */ }
+.dropdown-list { max-height: min(320px, calc(var(--available-height) - 14px)); overflow-y: auto; overscroll-behavior: contain; padding: 6px; outline: 0; }
+.dropdown-option { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: center; gap: 8px; min-height: 36px; padding: 8px 10px; border-radius: 8px; font-size: var(--fs-body); line-height: 20px; overflow-wrap: anywhere; cursor: pointer; user-select: none; outline: 0; }
+.dropdown-option[data-selected] { background: var(--surface); }
+.dropdown-option[data-highlighted] { background: var(--active); }
+.dropdown-option[data-disabled] { color: var(--faint); cursor: not-allowed; }
+.dropdown-check { display: flex; width: 16px; color: var(--accent); }
+.dropdown-check svg { display: block; width: 16px; height: 16px; }
+.dropdown-empty { padding: 14px 16px; color: var(--muted); font-size: var(--fs-small); }
+.dropdown-list:empty { display: none; }
+.search-option { grid-template-columns: minmax(0, 1fr); }
 .segmented { display: inline-flex; width: max-content; max-width: 100%; padding: 3px; border-radius: 999px; background: var(--active); }
 .segmented button { height: 30px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; transition: background-color var(--t-hover) ease, color var(--t-hover) ease; }
 .segmented button[aria-pressed="true"] { background: var(--ground); color: var(--text); }
@@ -600,7 +619,8 @@ pre, code { font-family: var(--font-code); }
   .next-up-columns { grid-template-columns: minmax(0, 1fr); }
   .wide-rows .next-up-rows { grid-template-columns: minmax(0, 1fr); }
   .btn { min-height: 44px; }
-  .topic-review-control { height: 44px; }
+  .select.topic-review-control { height: 44px; }
+  .dropdown-option { min-height: 44px; }
   .option { min-height: 48px; }
 }
 @media (min-width: 861px) {
@@ -620,8 +640,11 @@ pre, code { font-family: var(--font-code); }
 .spatial-topic span { font-size: var(--fs-small); color: var(--muted); }
 .spatial-topic em { font-style: normal; color: var(--warning); }
 .spatial-topic.more { align-content: center; border-style: dashed; color: var(--muted); padding: 0 16px; }
-.spatial-search { flex: none; }
-.spatial-search input { width: 240px; height: var(--control-height); padding: 0 14px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--ground); color: var(--text); font: inherit; font-size: 13px; }
+.spatial-search { position: relative; flex: none; }
+.spatial-search input { width: 240px; height: var(--control-height); padding: 0 40px 0 14px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--ground); color: var(--text); font: inherit; font-size: 13px; }
+.spatial-search-submit { position: absolute; top: 2px; right: 3px; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--muted); cursor: pointer; }
+.spatial-search-submit:hover { background: var(--active); color: var(--text); }
+.spatial-search-submit svg { width: 16px; height: 16px; }
 .spatial-map { position: relative; height: max(460px, calc(100svh - 300px)); border-radius: var(--radius-sheet); overflow: hidden; background: var(--surface); border: 1px solid var(--border); touch-action: none; cursor: grab; }
 .spatial-map:active { cursor: grabbing; }
 .spatial-map canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }

@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { type Preview, type ReviewDay, type Session, type Today, type Topic, api } from '../api';
 import { Icon } from '../components/Icon';
+import { SelectField } from '../components/SelectField';
 import { SessionContents, useSessionStart } from '../components/SessionPreview';
 import { usePolling, useResource } from '../hooks';
 import { formatDay } from '../labels';
@@ -270,14 +271,8 @@ function Days({ days }: { days: ReviewDay[] | null }) {
         ))}
       </div>
       {older.length > 0 && (
-        <select className="select" style={{ marginTop: 12 }} defaultValue="" aria-label="更早的日期" onChange={(e) => e.target.value && openReview(e.target.value)}>
-          <option value="">更早的日期…</option>
-          {older.map((d) => (
-            <option key={d.day} value={d.day}>
-              {formatDay(d.day)}（{d.pointCount} 个知识点）
-            </option>
-          ))}
-        </select>
+        <SelectField label="更早的日期" style={{ marginTop: 12 }} value="" onChange={(day) => { if (day) openReview(day); }}
+          options={[{ value: '', label: '更早的日期…' }, ...older.map((day) => ({ value: day.day, label: `${formatDay(day.day)}（${day.pointCount} 个知识点）` }))]} />
       )}
     </>
   );

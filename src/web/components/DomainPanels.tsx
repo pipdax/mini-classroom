@@ -1,4 +1,5 @@
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
+import { SelectField } from './SelectField';
 import { type CognitiveMap, type MapDomain, type MapPoint, api } from '../api';
 import { MAX_DOMAIN_DEPTH, domainPathNames } from '../../domain/classification';
 import { hasLearned } from '../../domain/memory';
@@ -351,9 +352,8 @@ export function PointDomain(props: { map: CognitiveMap; item: DomainItem; onChan
       )}
       {mode === 'pick' && (
         <form className="domain-inline" onSubmit={(e) => { e.preventDefault(); void run(() => assign(target)); }}>
-          <select className="select" value={target} onChange={(e) => setTarget(e.target.value)} aria-label="换到哪个领域">
-            {options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
-          </select>
+          <SelectField label="换到哪个领域" value={target} onChange={setTarget} disabled={busy}
+            options={options.map((option) => ({ value: option.id, label: option.label }))} />
           <button type="submit" className="btn small" disabled={busy || !target}>确定</button>
           <button type="button" className="btn small ghost" onClick={() => setMode('view')}>取消</button>
         </form>
@@ -370,10 +370,8 @@ export function PointDomain(props: { map: CognitiveMap; item: DomainItem; onChan
           }}
         >
           <input className="input" value={name} maxLength={30} onChange={(e) => setName(e.target.value)} placeholder="新领域的名字" aria-label="新领域的名字" />
-          <select className="select" value={parentId} onChange={(e) => setParentId(e.target.value)} aria-label="放在哪个领域下面">
-            <option value="">作为顶层领域</option>
-            {options.filter((o) => o.depth < MAX_DOMAIN_DEPTH).map((o) => <option key={o.id} value={o.id}>放在 {o.label} 下</option>)}
-          </select>
+          <SelectField label="放在哪个领域下面" value={parentId} onChange={setParentId} disabled={busy}
+            options={[{ value: '', label: '作为顶层领域' }, ...options.filter((option) => option.depth < MAX_DOMAIN_DEPTH).map((option) => ({ value: option.id, label: `放在 ${option.label} 下` }))]} />
           <div className="actions-row" style={{ marginTop: 0 }}>
             <button type="submit" className="btn small" disabled={busy || !name.trim()}>新建并归入</button>
             <button type="button" className="btn small ghost" onClick={() => setMode('view')}>取消</button>

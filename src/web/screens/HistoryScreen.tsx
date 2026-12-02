@@ -1,5 +1,6 @@
 import { type Topic, api } from '../api';
 import { Icon } from '../components/Icon';
+import { SelectField } from '../components/SelectField';
 import { HistoryCalendar } from '../components/HistoryCalendar';
 import { localDay } from '../history-calendar';
 import { useResource } from '../hooks';
@@ -30,11 +31,17 @@ export function HistoryScreen({ topicId, month = localDay().slice(0, 7), topics,
           <h2 id="history-records-title">按天回看{!days.loading && !days.error && days.data && <span className="chip">{days.data.length} 天</span>}</h2>
           <label className="history-filter">
             <span>学习主题</span>
-            <select className="select" value={topicId ?? ''} disabled={!topics || Boolean(topicsError)} onChange={event => navigate({ name: 'history', topicId: event.target.value || undefined, month })}>
-              <option value="">全部主题</option>
-              {topicId && !topics?.some(topic => topic.id === topicId) && <option value={topicId}>当前主题</option>}
-              {(topics ?? []).map(topic => <option key={topic.id} value={topic.id}>{topic.title}</option>)}
-            </select>
+            <SelectField
+              label="学习主题"
+              value={topicId ?? ''}
+              disabled={!topics || Boolean(topicsError)}
+              onChange={(next) => navigate({ name: 'history', topicId: next || undefined, month })}
+              options={[
+                { value: '', label: '全部主题' },
+                ...(topicId && !topics?.some(topic => topic.id === topicId) ? [{ value: topicId, label: '当前主题' }] : []),
+                ...(topics ?? []).map(topic => ({ value: topic.id, label: topic.title })),
+              ]}
+            />
           </label>
         </header>
         {topicsError && <p className="error-text" role="alert">没能读取学习主题：{topicsError} <button type="button" className="card-link" onClick={onTopicsChanged}>重新加载主题</button></p>}

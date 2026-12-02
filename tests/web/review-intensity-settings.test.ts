@@ -26,15 +26,17 @@ describe('复习强度设置', () => {
     expect(html).toContain(reviewIntensity === 'none' ? '不会自动变成熟练' : reviewIntensity === 'low' ? '连续两次在不同日期答对' : '持续安排间隔复习');
   });
 
-  it.each([null, 'none', 'low', 'high'] as const)('主题设置 %s 保留选项与生效提示，使用紧凑控件', (intensity) => {
+  it.each([[null, '跟随全局设置'], ['none', '不复习'], ['low', '低 · 轻量巩固'], ['high', '高 · 持续巩固']] as const)('主题设置 %s 保留选中值与生效提示，使用紧凑控件', (intensity, selectedLabel) => {
     const html = renderToStaticMarkup(createElement(TopicReviewSettings, { intensity, save: async () => {} }));
     expect(html).toContain('aria-label="这个主题的复习力度"');
-    expect(html).toContain(`<option value="${intensity ?? 'inherit'}" selected="">`);
-    expect(html).toContain('跟随全局设置');
-    expect(html).toContain('不复习');
+    expect(html).toContain('role="combobox"');
+    expect(html).toContain('aria-haspopup="listbox"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain(`value="${intensity ?? 'inherit'}"`);
+    expect(html).toContain(selectedLabel);
     expect(html).toContain('从下一节生效');
     expect(html).toContain('单独设置只影响这个主题');
-    expect(html).toContain('class="topic-review-control"');
+    expect(html).toContain('class="select topic-review-control"');
     expect(html).not.toContain('<section');
     expect(html).not.toMatch(/<p(?:\s|>)/);
   });

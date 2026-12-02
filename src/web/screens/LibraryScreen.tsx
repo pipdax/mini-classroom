@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { type Stage, api, downloadText } from '../api';
 import { Icon } from '../components/Icon';
+import { SelectField } from '../components/SelectField';
 import { usePolling, useResource } from '../hooks';
 import { STAGE_LABEL, formatTime } from '../labels';
 import { RichMarkdown } from '../RichMarkdown';
@@ -172,14 +173,8 @@ function ExportForm({ topics, sheets }: { topics: TopicOption[]; sheets: { id: s
         </div>
         <label className="field">
           <span className="label">附上速查表</span>
-          <select className="select" value={sheetId} onChange={(e) => setSheetId(e.target.value)}>
-            <option value="">不附</option>
-            {sheets.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.title}
-              </option>
-            ))}
-          </select>
+          <SelectField label="附上速查表" value={sheetId} onChange={setSheetId}
+            options={[{ value: '', label: '不附' }, ...sheets.map((sheet) => ({ value: sheet.id, label: sheet.title }))]} />
         </label>
         <div className="actions-row" style={{ marginTop: 0 }}>
           <button type="button" className="btn primary" onClick={exportFile} disabled={busy || picked.length === 0}>

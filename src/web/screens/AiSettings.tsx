@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { type AiSettingsPatch, type AiSettingsView, type AiTestResult, api } from '../api';
 import { Section } from '../components/SettingsSection';
+import { SelectField } from '../components/SelectField';
 import { useResource } from '../hooks';
 
 type TextView = AiSettingsView['text'];
@@ -122,11 +123,8 @@ function TextForm({ value, onSaved }: { value: TextView; onSaved: (view: AiSetti
       <div className="settings-field-grid">
         <label className="field">
           <span className="label">接口格式</span>
-          <select className="select" value={draft.provider} onChange={(e) => set({ provider: e.target.value as TextView['provider'] })}>
-            {(Object.keys(PROVIDER_LABEL) as TextView['provider'][]).map((provider) => (
-              <option key={provider} value={provider}>{PROVIDER_LABEL[provider]}</option>
-            ))}
-          </select>
+          <SelectField label="接口格式" value={draft.provider} onChange={(provider) => set({ provider })}
+            options={(Object.keys(PROVIDER_LABEL) as TextView['provider'][]).map((provider) => ({ value: provider, label: PROVIDER_LABEL[provider] }))} />
         </label>
         <label className="field">
           <span className="label">模型名称</span>
@@ -140,13 +138,8 @@ function TextForm({ value, onSaved }: { value: TextView; onSaved: (view: AiSetti
         <KeyField hint={value.apiKeyHint} value={apiKey} onChange={setApiKey} />
         <label className="field">
           <span className="label">推理强度</span>
-          <select className="select" value={draft.reasoningEffort} onChange={(e) => set({ reasoningEffort: e.target.value as TextView['reasoningEffort'] })}>
-            {(Object.keys(EFFORT_LABEL) as TextView['reasoningEffort'][]).map((e) => (
-              <option key={e} value={e}>
-                {EFFORT_LABEL[e]}
-              </option>
-            ))}
-          </select>
+          <SelectField label="推理强度" value={draft.reasoningEffort} onChange={(reasoningEffort) => set({ reasoningEffort })}
+            options={(Object.keys(EFFORT_LABEL) as TextView['reasoningEffort'][]).map((effort) => ({ value: effort, label: EFFORT_LABEL[effort] }))} />
           <span className="hint">xhigh、max 只有 Anthropic 支持；Gemini 只分 low、medium、high。</span>
         </label>
       </div>

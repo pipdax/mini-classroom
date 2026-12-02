@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from 'react';
+import { Autocomplete } from '@base-ui/react/autocomplete';
 import { type CognitiveMap, api } from '../api';
 import { Icon } from '../components/Icon';
 import { DomainPanel, ExistingPanel, UnassignedPanel } from '../components/DomainPanels';
@@ -96,12 +97,20 @@ function StarMapBody(props: { map: CognitiveMap; pointId?: string; knownId?: str
             search();
           }}
         >
-          <input value={query} onChange={(e) => setQuery(e.target.value)} list="spatial-targets" placeholder="搜索知识点、已有知识或领域" aria-label="搜索知识点、已有知识或领域" />
-          <datalist id="spatial-targets">
-            {targets.map((t) => (
-              <option key={t.id} value={t.name} />
-            ))}
-          </datalist>
+          <Autocomplete.Root items={[...new Set(targets.map((target) => target.name))]} value={query} onValueChange={setQuery}>
+            <Autocomplete.Input placeholder="搜索知识点、已有知识或领域" aria-label="搜索知识点、已有知识或领域" />
+            <Autocomplete.Portal>
+              <Autocomplete.Positioner className="dropdown-positioner" sideOffset={6} align="start" collisionPadding={8}>
+                <Autocomplete.Popup className="dropdown-popup">
+                  <Autocomplete.Empty><div className="dropdown-empty">没有匹配的内容</div></Autocomplete.Empty>
+                  <Autocomplete.List className="dropdown-list">
+                    {(name: string) => <Autocomplete.Item key={name} value={name} className="dropdown-option search-option">{name}</Autocomplete.Item>}
+                  </Autocomplete.List>
+                </Autocomplete.Popup>
+              </Autocomplete.Positioner>
+            </Autocomplete.Portal>
+          </Autocomplete.Root>
+          <button type="submit" className="spatial-search-submit" aria-label="定位搜索结果" title="定位搜索结果"><Icon name="search" /></button>
         </form>
       </div>
       <div className="starmap-main">

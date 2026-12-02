@@ -6,7 +6,7 @@ import { openReview, routeHash } from '../router';
 import { RichMarkdown } from '../RichMarkdown';
 import { TopicSection } from './MapScreen';
 import { TopicBrief } from '../components/TopicBrief';
-import { Icon } from '../components/Icon';
+import { SelectField } from '../components/SelectField';
 import { REVIEW_INTENSITIES, type ReviewIntensity } from '../../domain/review';
 
 const UNKNOWN = -1;
@@ -139,14 +139,16 @@ export function TopicReviewSettings({ intensity, save }: { intensity: ReviewInte
   }
 
   return (
-    <label className="topic-review-control" title="单独设置只影响这个主题，从下一节生效">
-      <span>复习</span>
-      <select aria-label="这个主题的复习力度" value={intensity ?? 'inherit'} disabled={saving} onChange={(event) => void change(event.target.value)}>
-        <option value="inherit">跟随全局设置</option>
-        {REVIEW_INTENSITIES.map((option) => <option key={option} value={option}>{REVIEW_INTENSITY_LABEL[option]}</option>)}
-      </select>
-      <Icon name="chevron" />
-    </label>
+    <SelectField
+      className="topic-review-control"
+      label="这个主题的复习力度"
+      prefix="复习"
+      title="单独设置只影响这个主题，从下一节生效"
+      value={intensity ?? 'inherit'}
+      disabled={saving}
+      onChange={(next) => void change(next)}
+      options={[{ value: 'inherit', label: '跟随全局设置' }, ...REVIEW_INTENSITIES.map((value) => ({ value, label: REVIEW_INTENSITY_LABEL[value] }))]}
+    />
   );
 }
 

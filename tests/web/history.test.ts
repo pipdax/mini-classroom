@@ -68,6 +68,8 @@ describe('历史课程', () => {
     const html = render(undefined, '服务暂时不可用');
     expect(html).toContain('href="#/review/2026-11-02"');
     expect(html).toContain('重新加载主题');
-    expect(html).toMatch(/<select[^>]*disabled=""/);
+    const filter = html.match(/<button[^>]*aria-label="学习主题"[^>]*>/)?.[0];
+    expect(filter).toContain('role="combobox"');
+    expect(filter).toContain('disabled=""');
   });
 });

@@ -1,0 +1,27 @@
+diff --git a/lib/install.js b/lib/install.js
+index 3580cdd003b210dd1a93baa759c7cddb05e8c79d..4c19be16ec0455378c7d6eb58f3be719a0e8468b 100644
+--- a/lib/install.js
++++ b/lib/install.js
+@@ -231,12 +231,16 @@ async function install (gyp, argv) {
+                 contentShasums[filename] = checksum
+                 log.verbose('content checksum', filename, checksum)
+               }),
+-              tar.extract({
+-                strip: 1,
+-                cwd: tarExtractDir,
+-                filter: isValid,
+-                onwarn
+-              })
++              // tar 8 从 input 读取归档，前序流继续计算下载内容的校验值。
++              async (input) => {
++                await tar.extract({
++                  input,
++                  strip: 1,
++                  cwd: tarExtractDir,
++                  filter: isValid,
++                  onwarn
++                })
++              }
+             )
+           } catch (err) {
+           // something went wrong downloading the tarball?

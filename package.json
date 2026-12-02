@@ -35,13 +35,17 @@
     "overrides": {
       "@esbuild-kit/core-utils>esbuild": "0.25.12",
       "cross-spawn@>=7.0.0 <7.1.0": "7.1.0",
-      "minimatch@>=7.0.0 <11.0.1": "11.0.1"
+      "minimatch@>=7.0.0 <11.0.10": "11.0.10",
+      "tar@>=7.0.0 <8.0.5": "8.0.5"
     },
     "onlyBuiltDependencies": [
       "better-sqlite3",
       "electron",
       "esbuild"
-    ]
+    ],
+    "patchedDependencies": {
+      "node-gyp@12.4.0": "patches/node-gyp@12.4.0.patch"
+    }
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.84",

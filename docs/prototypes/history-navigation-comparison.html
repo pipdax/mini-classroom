@@ -1,0 +1,333 @@
+<style>
+  #history-navigation-designs .preview-stage {
+    min-height: 530px;
+    padding: 32px 16px 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+  }
+  #history-navigation-designs .mc-panel {
+    --mc-ground: light-dark(#ffffff, #242823);
+    --mc-surface: light-dark(#f2f5f2, #1d221e);
+    --mc-border: light-dark(#e6e9e5, #3b433c);
+    --mc-control: light-dark(#d3d8d2, #505b51);
+    --mc-text: light-dark(#1f201d, #edf0e9);
+    --mc-muted: light-dark(#5e605b, #b5beb2);
+    --mc-accent: light-dark(#1b6e66, #99d4c6);
+    --mc-active: light-dark(#e4efea, #2d4339);
+    --mc-pill: light-dark(#e9ece8, #384137);
+    --mc-preview-width: 386px;
+    --mc-pill-gap: 8px;
+    box-sizing: border-box;
+    width: min(100%, var(--mc-preview-width));
+    padding: 20px;
+    border-radius: 22px;
+    background: var(--mc-surface);
+    color: var(--mc-text);
+    font: 14px/20px "Instrument Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  #history-navigation-designs .mc-panel * { box-sizing: border-box; }
+  #history-navigation-designs .mc-panel button {
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #history-navigation-designs .mc-tabs {
+    display: flex;
+    gap: 24px;
+    margin-bottom: 18px;
+    border-bottom: 1px solid var(--mc-border);
+  }
+  #history-navigation-designs .mc-tab {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 42px;
+    padding: 0 0 12px;
+    margin-bottom: -1px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: var(--mc-muted);
+    white-space: nowrap;
+  }
+  #history-navigation-designs .mc-tab[aria-selected="true"] {
+    color: var(--mc-text);
+    border-bottom-color: var(--mc-accent);
+    font-weight: 600;
+  }
+  #history-navigation-designs .mc-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--mc-ground);
+    color: var(--mc-muted);
+    font-size: 12px;
+    font-weight: 500;
+  }
+  #history-navigation-designs [hidden] { display: none !important; }
+  #history-navigation-designs .mc-course-list,
+  #history-navigation-designs .mc-point-list { display: grid; gap: 8px; }
+  #history-navigation-designs .mc-course-row,
+  #history-navigation-designs .mc-point-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 48px;
+    padding: 11px 14px;
+    border: 1px solid var(--mc-border);
+    border-radius: 14px;
+    background: var(--mc-ground);
+  }
+  #history-navigation-designs .mc-course-row[aria-current="location"] {
+    color: var(--mc-accent);
+    border-color: var(--mc-accent);
+    background: var(--mc-active);
+    font-weight: 500;
+  }
+  #history-navigation-designs .mc-point-name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
+  #history-navigation-designs .mc-stage {
+    flex: none;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--mc-pill);
+    color: var(--mc-muted);
+    font-size: 12px;
+    line-height: 16px;
+  }
+  #history-navigation-designs .mc-relearn {
+    width: 100%;
+    margin-top: 16px;
+    padding: 10px 14px;
+    border: 1px solid var(--mc-control);
+    border-radius: 999px;
+    background: var(--mc-ground);
+    text-align: center !important;
+    font-weight: 500 !important;
+    text-wrap: balance;
+  }
+  #history-navigation-designs .mc-course-group + .mc-course-group {
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--mc-border);
+  }
+  #history-navigation-designs .mc-course-title {
+    min-height: 30px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font-weight: 600 !important;
+  }
+  #history-navigation-designs .mc-course-title[aria-current="location"] { color: var(--mc-accent); }
+  #history-navigation-designs .mc-capsules { display: flex; flex-wrap: wrap; gap: var(--mc-pill-gap); margin-top: 6px; }
+  #history-navigation-designs .mc-capsule {
+    max-width: 100%;
+    padding: 6px 11px;
+    border: 1px solid var(--mc-border);
+    border-radius: 999px;
+    background: var(--mc-ground);
+    font-size: 12px !important;
+    line-height: 18px !important;
+    overflow-wrap: anywhere;
+  }
+  #history-navigation-designs .mc-capsule[aria-current="location"] {
+    border-color: var(--mc-accent);
+    color: var(--mc-accent);
+    background: var(--mc-active);
+  }
+  #history-navigation-designs .mc-point-row:hover,
+  #history-navigation-designs .mc-relearn:hover { border-color: var(--mc-control); }
+  #history-navigation-designs .mc-course-row:hover,
+  #history-navigation-designs .mc-course-title:hover,
+  #history-navigation-designs .mc-capsule:hover { color: var(--mc-accent); }
+  #history-navigation-designs .preview-status { margin: 0; text-align: center; }
+  @media (max-width: 420px) {
+    #history-navigation-designs .preview-stage { padding: 24px 8px; min-height: 560px; }
+    #history-navigation-designs .mc-panel { padding: 18px; }
+    #history-navigation-designs .mc-tabs { gap: 20px; }
+  }
+  @media (pointer: coarse) {
+    #history-navigation-designs .mc-capsule,
+    #history-navigation-designs .mc-course-title { min-height: 44px; }
+  }
+</style>
+
+<div id="history-navigation-designs" class="viz-carousel viz-dotted-background" aria-label="历史课程导航设计对比" data-previous-label="上一个方案" data-next-label="下一个方案">
+  <section data-variant="纯课程列表" aria-label="双 Tab，纯课程列表">
+    <div class="preview-stage">
+      <div class="mc-panel" data-design="simple" aria-label="纯课程列表设计">
+        <div class="mc-tabs" role="tablist" aria-label="纯课程列表的侧栏内容">
+          <button type="button" class="mc-tab cursor-interaction" role="tab" id="simple-course-tab" aria-controls="simple-course-panel" aria-selected="true" data-tab="course">课程导航</button>
+          <button type="button" class="mc-tab cursor-interaction" role="tab" id="simple-point-tab" aria-controls="simple-point-panel" aria-selected="false" data-tab="point">知识点<span class="mc-count">5</span></button>
+        </div>
+        <div id="simple-course-panel" role="tabpanel" aria-labelledby="simple-course-tab">
+          <nav class="mc-course-list" aria-label="当天课程">
+            <button type="button" class="mc-course-row cursor-interaction" data-course="1" aria-current="location">课程1</button>
+            <button type="button" class="mc-course-row cursor-interaction" data-course="2">课程2</button>
+            <button type="button" class="mc-course-row cursor-interaction" data-course="3">课程3</button>
+          </nav>
+        </div>
+        <div id="simple-point-panel" role="tabpanel" aria-labelledby="simple-point-tab" hidden>
+          <div class="mc-point-list" aria-label="这一天的知识点">
+            <button type="button" class="mc-point-row cursor-interaction" data-map="三层 Web 架构"><span class="mc-point-name">三层 Web 架构</span><span class="mc-stage">回忆</span></button>
+            <button type="button" class="mc-point-row cursor-interaction" data-map="URL 与 DNS 定位"><span class="mc-point-name">URL 与 DNS 定位</span><span class="mc-stage">回忆</span></button>
+            <button type="button" class="mc-point-row cursor-interaction" data-map="部署架构"><span class="mc-point-name">部署架构</span><span class="mc-stage">回忆</span></button>
+            <button type="button" class="mc-point-row cursor-interaction" data-map="静态托管与动态托管"><span class="mc-point-name">静态托管与动态托管</span><span class="mc-stage">回忆</span></button>
+            <button type="button" class="mc-point-row cursor-interaction" data-map="JavaScript 箭头函数"><span class="mc-point-name">JavaScript 箭头函数</span><span class="mc-stage">回忆</span></button>
+          </div>
+          <button type="button" class="mc-relearn cursor-interaction" data-relearn>读完还没把握？重新学习其中已学会的 5 个</button>
+        </div>
+      </div>
+      <p class="preview-status text-small text-muted" aria-live="polite" data-status="simple">定位预览：课程1</p>
+    </div>
+  </section>
+
+  <section data-variant="知识点胶囊" aria-label="双 Tab，课程配知识点胶囊" hidden>
+    <div class="preview-stage">
+      <div class="mc-panel" data-design="capsule" aria-label="课程与知识点胶囊设计">
+        <div class="mc-tabs" role="tablist" aria-label="知识点胶囊的侧栏内容">
+          <button type="button" class="mc-tab cursor-interaction" role="tab" id="capsule-course-tab" aria-controls="capsule-course-panel" aria-selected="true" data-tab="course">课程导航</button>
+          <button type="button" class="mc-tab cursor-interaction" role="tab" id="capsule-point-tab" aria-controls="capsule-point-panel" aria-selected="false" data-tab="point">知识点<span class="mc-count">5</span></button>
+        </div>
+        <div id="capsule-course-panel" role="tabpanel" aria-labelledby="capsule-course-tab">
+          <nav aria-label="当天课程及其中的知识点">
+            <section class="mc-course-group" aria-labelledby="capsule-course-1">
+              <button type="button" id="capsule-course-1" class="mc-course-title cursor-interaction" data-course="1" aria-current="location">课程1</button>
+              <div class="mc-capsules">
+                <button type="button" class="mc-capsule cursor-interaction" data-course="1" data-point="三层 Web 架构">三层 Web 架构</button>
+                <button type="button" class="mc-capsule cursor-interaction" data-course="1" data-point="URL 与 DNS 定位">URL 与 DNS 定位</button>
+              </div>
+            </section>
+            <section class="mc-course-group" aria-labelledby="capsule-course-2">
+              <button type="button" id="capsule-course-2" class="mc-course-title cursor-interaction" data-course="2">课程2</button>
+              <div class="mc-capsules">
+                <button type="button" class="mc-capsule cursor-interaction" data-course="2" data-point="部署架构">部署架构</button>
+                <button type="button" class="mc-capsule cursor-interaction" data-course="2" data-point="静态托管与动态托管">静态托管与动态托管</button>
+              </div>
+            </section>
+            <section class="mc-course-group" aria-labelledby="capsule-course-3">
+              <button type="button" id="capsule-course-3" class="mc-course-title cursor-interaction" data-course="3">课程3</button>
+              <div class="mc-capsules">
+                <button type="button" class="mc-capsule cursor-interaction" data-course="3" data-point="JavaScript 箭头函数">JavaScript 箭头函数</button>
+              </div>
+            </section>
+          </nav>
+        </div>
+        <div id="capsule-point-panel" role="tabpanel" aria-labelledby="capsule-point-tab" hidden>
+          <div class="mc-point-list" aria-label="这一天的知识点">
+            <button type="button" class="mc-point-row cursor-interaction" data-map="三层 Web 架构"><span class="mc-point-name">三层 Web 架构</span><span class="mc-stage">回忆</span></button>
+            <button type="button" class="mc-point-row cursor-interaction" data-map="URL 与 DNS 定位"><span class="mc-point-name">URL 与 DNS 定位</span><span class="mc-stage">回忆</span></button>
+            <button type="button" class="mc-point-row cursor-interaction" data-map="部署架构"><span class="mc-point-name">部署架构</span><span class="mc-stage">回忆</span></button>
+            <button type="button" class="mc-point-row cursor-interaction" data-map="静态托管与动态托管"><span class="mc-point-name">静态托管与动态托管</span><span class="mc-stage">回忆</span></button>
+            <button type="button" class="mc-point-row cursor-interaction" data-map="JavaScript 箭头函数"><span class="mc-point-name">JavaScript 箭头函数</span><span class="mc-stage">回忆</span></button>
+          </div>
+          <button type="button" class="mc-relearn cursor-interaction" data-relearn>读完还没把握？重新学习其中已学会的 5 个</button>
+        </div>
+      </div>
+      <p class="preview-status text-small text-muted" aria-live="polite" data-status="capsule">定位预览：课程1</p>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const root = document.getElementById('history-navigation-designs');
+  const panels = [...root.querySelectorAll('[data-design]')];
+  const state = {
+    simple: { tab: 'course', course: '1', point: null },
+    capsule: { tab: 'course', course: '1', point: null },
+  };
+
+  function restore(saved) {
+    if (!saved || saved.version !== 1) return;
+    for (const name of ['simple', 'capsule']) {
+      const next = saved[name];
+      if (!next) continue;
+      state[name].tab = next.tab === 'point' ? 'point' : 'course';
+      state[name].course = ['1', '2', '3'].includes(next.course) ? next.course : '1';
+      state[name].point = typeof next.point === 'string' ? next.point : null;
+    }
+  }
+
+  function render(panel) {
+    const name = panel.dataset.design;
+    const current = state[name];
+    for (const tab of panel.querySelectorAll('[data-tab]')) {
+      const selected = tab.dataset.tab === current.tab;
+      tab.setAttribute('aria-selected', String(selected));
+      document.getElementById(tab.getAttribute('aria-controls')).hidden = !selected;
+    }
+    for (const button of panel.querySelectorAll('[data-course]')) {
+      const sameCourse = button.dataset.course === current.course;
+      const active = sameCourse && (!button.dataset.point || button.dataset.point === current.point);
+      if (active) button.setAttribute('aria-current', 'location');
+      else button.removeAttribute('aria-current');
+    }
+    const status = root.querySelector(`[data-status="${name}"]`);
+    status.textContent = current.tab === 'point'
+      ? '知识点总览：掌握状态与认知地图入口'
+      : `定位预览：课程${current.course}${current.point ? ` · ${current.point}` : ''}`;
+  }
+
+  function save() {
+    if (!window.openai?.setWidgetState) return;
+    window.openai.setWidgetState({
+      modelContent: null,
+      privateContent: { version: 1, simple: state.simple, capsule: state.capsule },
+    }).catch(() => {});
+  }
+
+  restore(window.openai?.widgetState?.privateContent);
+  for (const panel of panels) {
+    render(panel);
+    panel.addEventListener('click', event => {
+      const button = event.target.closest('button');
+      if (!button || !panel.contains(button)) return;
+      const name = panel.dataset.design;
+      if (button.dataset.tab) {
+        state[name].tab = button.dataset.tab;
+        render(panel);
+        save();
+      } else if (button.dataset.course) {
+        state[name].course = button.dataset.course;
+        state[name].point = button.dataset.point || null;
+        render(panel);
+        save();
+      } else if (button.dataset.map) {
+        root.querySelector(`[data-status="${name}"]`).textContent = `打开预览：${button.dataset.map}的认知地图`;
+      } else if (button.hasAttribute('data-relearn')) {
+        root.querySelector(`[data-status="${name}"]`).textContent = '操作预览：安排这 5 个知识点重新学习';
+      }
+    });
+  }
+
+  window.addEventListener('openai:set_globals', event => {
+    const saved = event.detail?.globals?.widgetState?.privateContent;
+    if (!saved) return;
+    restore(saved);
+    panels.forEach(render);
+  });
+
+  if (globalThis.Tweak) {
+    for (const panel of panels) {
+      const appearance = { width: 386, gap: 8 };
+      const tweak = new Tweak({ container: panel, onChange: () => {
+        panel.style.setProperty('--mc-preview-width', `${appearance.width}px`);
+        panel.style.setProperty('--mc-pill-gap', `${appearance.gap}px`);
+      } });
+      tweak.addSlider(appearance, 'width', { label: '侧栏宽度', min: 320, max: 460, step: 2, unit: 'px' });
+      if (panel.dataset.design === 'capsule') {
+        tweak.addSlider(appearance, 'gap', { label: '胶囊间距', min: 4, max: 12, unit: 'px' });
+      }
+    }
+  }
+})();
+</script>

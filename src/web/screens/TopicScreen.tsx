@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { type PlacementState, api } from '../api';
-import { OPTION_LETTERS, PRIORITY_LABEL, REVIEW_INTENSITY_DESCRIPTION, REVIEW_INTENSITY_LABEL, formatDay } from '../labels';
+import { OPTION_LETTERS, PRIORITY_LABEL, REVIEW_INTENSITY_LABEL, formatDay } from '../labels';
 import { usePolling, useResource } from '../hooks';
 import { openReview, routeHash } from '../router';
 import { RichMarkdown } from '../RichMarkdown';
 import { TopicSection } from './MapScreen';
 import { TopicBrief } from '../components/TopicBrief';
+import { Icon } from '../components/Icon';
 import { REVIEW_INTENSITIES, type ReviewIntensity } from '../../domain/review';
 
 const UNKNOWN = -1;
@@ -57,8 +58,9 @@ export function TopicScreen({ topicId, onTopicsChanged }: { topicId: string; onT
                 : '知识图谱生成失败'}
           </p>
         </div>
-        {topic.graphStatus === 'ready' && (
-          <div className="actions">
+        <div className="actions topic-actions">
+          <TopicReviewSettings intensity={topic.reviewIntensity} save={(reviewIntensity) => update({ reviewIntensity })} />
+          {topic.graphStatus === 'ready' && <>
             <div className="segmented" role="group" aria-label="新学优先级">
               {[1, 2, 3].map((p) => (
                 <button key={p} type="button" aria-pressed={topic.priority === p} onClick={() => update({ priority: p })}>
@@ -69,13 +71,12 @@ export function TopicScreen({ topicId, onTopicsChanged }: { topicId: string; onT
             <button type="button" className="btn" onClick={() => update({ status: topic.status === 'paused' ? 'active' : 'paused' })}>
               {topic.status === 'paused' ? '恢复新学' : '暂停新学'}
             </button>
-          </div>
-        )}
+          </>}
+        </div>
       </div>
       {error && <p className="error-text" style={{ marginBottom: 12 }}>{error}</p>}
       {topic.learningBrief && <details className="topic-saved-brief"><summary>已确认的学习目标</summary><TopicBrief brief={topic.learningBrief} /></details>}
-      {topic.status === 'paused' && <p className="notice" style={{ marginBottom: 16 }}>这个主题已暂停新学，复习按下面的设置安排。</p>}
-      <TopicReviewSettings intensity={topic.reviewIntensity} save={(reviewIntensity) => update({ reviewIntensity })} />
+      {topic.status === 'paused' && <p className="notice" style={{ marginBottom: 16 }}>这个主题已暂停新学，复习按所选力度安排。</p>}
 
       {topic.graphStatus === 'ready' && placement.data && !settled && (
         <PlacementPanel topicId={topicId} state={placement.data} onChanged={refresh} />
@@ -138,20 +139,14 @@ export function TopicReviewSettings({ intensity, save }: { intensity: ReviewInte
   }
 
   return (
-    <section className="panel white" aria-labelledby="topic-review-title">
-      <header><h2 id="topic-review-title">这个主题的复习力度</h2></header>
-      <label className="field">
-        <span className="label">复习安排</span>
-        <select aria-label="这个主题的复习力度" value={intensity ?? 'inherit'} disabled={saving} onChange={(event) => void change(event.target.value)}>
-          <option value="inherit">跟随全局设置</option>
-          {REVIEW_INTENSITIES.map((option) => <option key={option} value={option}>{REVIEW_INTENSITY_LABEL[option]}</option>)}
-        </select>
-      </label>
-      <p className="hint">自动保存，从下一节生效，正在进行的课堂保持原样。单独设置只影响这个主题。</p>
-      <p className="hint" aria-live="polite">{intensity === null
-        ? '使用“个性化 → 课堂学习”中的复习强度，之后也随全局调整。选择不复习时，认知地图保留实际掌握阶段，不会自动变成熟练。'
-        : REVIEW_INTENSITY_DESCRIPTION[intensity]}</p>
-    </section>
+    <label className="topic-review-control" title="单独设置只影响这个主题，从下一节生效">
+      <span>复习</span>
+      <select aria-label="这个主题的复习力度" value={intensity ?? 'inherit'} disabled={saving} onChange={(event) => void change(event.target.value)}>
+        <option value="inherit">跟随全局设置</option>
+        {REVIEW_INTENSITIES.map((option) => <option key={option} value={option}>{REVIEW_INTENSITY_LABEL[option]}</option>)}
+      </select>
+      <Icon name="chevron" />
+    </label>
   );
 }
 

@@ -16,7 +16,7 @@ describe('页面使用真实时间', () => {
     vi.stubGlobal('localStorage', { getItem: (key: string) => key === 'weiketang.devNow' ? '2040-01-02T09:00' : null });
 
     const html = renderToStaticMarkup(createElement(HomeScreen, {
-      topics: [], topicsError: '', onTopicsChanged: () => {}, onStart: () => {},
+      topics: [], topicsError: '', onTopicsChanged: () => {}, onStart: () => {}, onOpenTutorial: () => {},
     }));
     expect(html).toContain('<time>11月11日星期三</time>');
   });

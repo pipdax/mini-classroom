@@ -27,7 +27,7 @@ async function launch() {
   });
   const page = await instance.firstWindow();
   page.on('pageerror', (error) => pageErrors.push(error.message));
-  await page.getByRole('navigation', { name: '主导航' }).waitFor();
+  await page.locator('nav[aria-label="主导航"]').waitFor();
   assert.equal(await page.title(), '微课堂');
   const origin = new URL(page.url()).origin;
   assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
@@ -62,6 +62,8 @@ async function closeAndVerify(instance, origin) {
 try {
   const first = await launch();
   application = first.instance;
+  await first.page.getByRole('dialog').getByRole('button', { name: '跳过教程' }).click();
+  await first.page.waitForFunction(async () => (await (await fetch('/api/onboarding')).json()).seen === true);
   const repeatedLaunch = spawn(executablePath, [`--user-data-dir=${userData}`], { stdio: 'ignore', env: electronEnv });
   try {
     const [exitCode] = await once(repeatedLaunch, 'exit', { signal: AbortSignal.timeout(15000) });
@@ -92,6 +94,8 @@ try {
 
   const second = await launch();
   application = second.instance;
+  assert.deepEqual(await second.page.evaluate(async () => (await fetch('/api/onboarding')).json()), { seen: true });
+  assert.equal(await second.page.getByRole('dialog').count(), 0);
   const settings = await second.page.evaluate(async () => (await fetch('/api/settings')).json());
   assert.equal(settings.settings.sessionMinutes, 17);
   // 原有回顾页使用新窗口；确认桌面壳没有让这个入口失效。

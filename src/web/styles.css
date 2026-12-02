@@ -455,6 +455,8 @@ pre, code { font-family: var(--font-code); }
 /* 首页两列：2 × 538 + 24 = 1100，两个主入口共用一个首屏。 */
 .home-heading .greeting { font-size: 36px; }
 .home-heading-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 24px; }
+.home-heading-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.home-help { flex: none; }
 .home-date { display: flex; gap: 12px; color: var(--muted); font-size: var(--fs-small); flex-wrap: wrap; }
 .home-history-link { background: var(--surface); flex: none; }
 .history-toolbar { flex-wrap: wrap; }
@@ -627,6 +629,31 @@ pre, code { font-family: var(--font-code); }
   .sidebar .close-menu { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms !important; animation: none !important; } }
+
+/* ---------- 首次使用教程 ---------- */
+.sidebar.tour-navigation { transition: none; }
+.onboarding-tour { position: fixed; inset: 0; width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: transparent; color: var(--text); overflow: hidden; }
+.onboarding-tour::backdrop { background: transparent; }
+.tour-spotlight { position: fixed; border-radius: 12px; outline: 2px solid var(--accent); outline-offset: 2px; box-shadow: 0 0 0 100vmax rgb(17 24 21 / 62%); pointer-events: none; }
+.tour-card { position: fixed; width: min(380px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; overscroll-behavior: contain; padding: 20px; border-radius: var(--radius-card); background: var(--raised); box-shadow: 0 12px 48px rgb(0 0 0 / 18%); }
+.tour-topline { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.tour-progress { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.tour-card h2 { font-size: 20px; line-height: 28px; font-weight: 600; }
+.tour-card h2:focus { outline: none; }
+.tour-card p { margin-top: 12px; font-size: 14px; line-height: 24px; }
+.tour-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 24px; flex-wrap: wrap; }
+.tour-actions > .btn { padding-inline: 0; }
+.tour-actions > div { display: flex; gap: 8px; margin-left: auto; }
+@media (max-height: 640px) {
+  .tour-topline { margin-bottom: 4px; }
+  .tour-card p { margin-top: 8px; line-height: 22px; }
+  .tour-actions { margin-top: 16px; }
+}
+@media (max-width: 380px) {
+  .tour-card { padding: 16px; }
+  .tour-actions .btn { padding-inline: 12px; }
+  .tour-actions > .btn { padding-inline: 0; }
+}
 
 /* ---------- 认知地图：空间视图 ---------- */
 .spatial-bar { display: flex; align-items: flex-start; gap: var(--gap); margin-bottom: 14px; }

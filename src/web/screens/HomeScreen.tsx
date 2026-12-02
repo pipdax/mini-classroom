@@ -7,8 +7,8 @@ import { usePolling, useResource } from '../hooks';
 import { navigate, routeHash } from '../router';
 
 /** 首页承载探索、继续学习和历史入口，具体安排交给「今天」。 */
-export function HomeScreen(props: { topics: Topic[] | null; topicsError: string; onTopicsChanged: () => void; onStart: (session: Session, notice?: string) => void }) {
-  const { topics, topicsError, onTopicsChanged, onStart } = props;
+export function HomeScreen(props: { topics: Topic[] | null; topicsError: string; onTopicsChanged: () => void; onStart: (session: Session, notice?: string) => void; onOpenTutorial: () => void }) {
+  const { topics, topicsError, onTopicsChanged, onStart, onOpenTutorial } = props;
   const preview = useResource(() => api.preview(), []);
   const reloadPreview = preview.reload;
   const refresh = useCallback(() => {
@@ -24,7 +24,10 @@ export function HomeScreen(props: { topics: Topic[] | null; topicsError: string;
       <header className="home-heading">
         <div className="home-heading-top">
           <div className="home-date"><span>首页</span><time>{date}</time></div>
-          <a className="btn home-history-link" href={routeHash({ name: 'history' })}><Icon name="history" />历史课程<Icon name="chevron" /></a>
+          <div className="home-heading-actions">
+            <a className="btn home-history-link" href={routeHash({ name: 'history' })}><Icon name="history" />历史课程<Icon name="chevron" /></a>
+            <button type="button" className="icon-btn home-help" data-tour="help" aria-label="打开使用教程" title="使用教程" onClick={onOpenTutorial}><Icon name="help" /></button>
+          </div>
         </div>
         <h1 className="greeting">今天，学点想学的。</h1>
         <p className="greeting-sub">打开一个新主题，也让已经学过的留在脑海里。</p>
@@ -86,7 +89,7 @@ export function NewTopicForm() {
 
   return (
     <form className="home-topic-form" onSubmit={create} aria-busy={disabled}>
-      <div className="home-search">
+      <div className="home-search" data-tour="new-topic">
         <Icon name="search" />
         <input ref={input} id="new-topic" aria-labelledby="home-topic-title" aria-describedby={error ? 'topic-create-error' : undefined} value={title} onChange={event => setTitle(event.target.value)} onPaste={attachments.onPaste} disabled={busy} maxLength={2000} placeholder="输入想学的内容或想解决的问题，也可粘贴图片" autoComplete="off" />
         <button type="submit" className="btn primary" disabled={(!title.trim() && !attachments.images.length) || disabled}>{busy ? '正在进入…' : '添加主题'}</button>
@@ -160,9 +163,11 @@ export function HomeLearning(props: { preview: Preview | null; error: string; ha
 
   return (
     <section className="panel home-entry home-learning" aria-labelledby="home-learning-title">
-      <div className="home-entry-label"><Icon name="today" />继续积累</div>
-      <h2 id="home-learning-title" className="home-entry-title">{title}</h2>
-      <p className="home-entry-sub" aria-live="polite">{summary}</p>
+      <div data-tour="learning">
+        <div className="home-entry-label"><Icon name="today" />继续积累</div>
+        <h2 id="home-learning-title" className="home-entry-title">{title}</h2>
+        <p className="home-entry-sub" aria-live="polite">{summary}</p>
+      </div>
       <div className="home-preview">
         {showContents && <SessionContents preview={preview} limit={3} remainingOnly />}
         {!preview && !error && <SessionContents preview={null} limit={3} />}

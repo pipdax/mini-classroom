@@ -4,7 +4,7 @@ import { illustratorFromConfig, modelFromConfig } from '../ai/gateway';
 import { type AiSettingsPatch, mergeAiSettings, publicAiSettings, readAiSettings, writeAiSettings } from '../ai-settings';
 import { CORE_FORMS, EXPLAIN_FORMS, FORM_INFO, QUESTION_FORMS, STAGE_QUESTION_FORMS } from '../domain/forms';
 import { enqueue } from '../jobs/queue';
-import { type UserSettings, readUserSettings, writeUserSettings } from '../settings';
+import { type UserSettings, readState, readUserSettings, writeState, writeUserSettings } from '../settings';
 import { DEFAULT_CONTENT_GUIDANCE, GUIDANCE_MAX_LENGTH, resolveContentGuidance, sameContentGuidance } from '../shared/content-guidance';
 import type { Db } from '../store/db';
 import { items, knowledgePoints, sessions, topics } from '../store/schema';
@@ -22,6 +22,16 @@ const STAGE_LABELS = { understand: '理解（讲解后的小题）', recall: '�
 
 /** 设置与今天的学习安排（提醒时段、每日节数上限） */
 export function createPreferences({ db, env = process.env }: PreferencesDeps) {
+  /** 教程状态跟随应用数据保存，桌面端更换端口后仍能识别已经看过的用户。 */
+  function getOnboarding() {
+    return { seen: readState<boolean>(db, 'onboarding_seen') === true };
+  }
+
+  function dismissOnboarding(now: Date) {
+    writeState(db, 'onboarding_seen', true, now);
+    return getOnboarding();
+  }
+
   /** 设置及形式目录：设置页据此列出可屏蔽、可调高的形式，核心检验形式标为不可屏蔽 */
   function getSettings() {
     return {
@@ -131,7 +141,7 @@ export function createPreferences({ db, env = process.env }: PreferencesDeps) {
     }
   }
 
-  return { getSettings, updateSettings, today, getAiSettings, updateAiSettings, testAi };
+  return { getOnboarding, dismissOnboarding, getSettings, updateSettings, today, getAiSettings, updateAiSettings, testAi };
 }
 
 /** 测试画图用的提示词：一张简单的小图 */

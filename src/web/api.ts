@@ -157,6 +157,8 @@ export const api = {
   exportMarkdown: (topicIds: string[], records: boolean, cheatsheetId?: string) =>
     request<{ filename: string; markdown: string }>('POST', '/api/export', { topicIds, records, cheatsheetId }),
 
+  onboarding: () => request<ReturnType<Preferences['getOnboarding']>>('GET', '/api/onboarding'),
+  dismissOnboarding: () => request<ReturnType<Preferences['dismissOnboarding']>>('POST', '/api/onboarding/dismiss'),
   settings: () => request<SettingsView>('GET', '/api/settings'),
   saveSettings: (patch: Partial<UserSettings>, options: SettingsSaveOptions = {}) => request<UserSettings>('PUT', '/api/settings', { ...patch, ...options }),
   aiSettings: () => request<AiSettingsView>('GET', '/api/settings/ai'),

@@ -133,6 +133,17 @@ describe('安装版的独立本机服务', () => {
     expect(response.settings.sessionMinutes).toBe(17);
   });
 
+  it('教程状态保存在学习数据中，服务重启后不受浏览器地址变化影响', async () => {
+    const { runtime, options } = await setup();
+    expect(await (await fetch(`${runtime.url}/api/onboarding`)).json()).toEqual({ seen: false });
+    const response = await fetch(`${runtime.url}/api/onboarding/dismiss`, { method: 'POST' });
+    expect(response.status).toBe(200);
+    await runtime.stop();
+    const restarted = await startRuntime(options);
+    runtimes.push(restarted);
+    expect(await (await fetch(`${restarted.url}/api/onboarding`)).json()).toEqual({ seen: true });
+  });
+
   it('启动时还有未归类的内容（如升级前的数据）就排队补归类，没有就不排', async () => {
     const { runtime, options } = await setup();
     const classifyJobs = (db: Runtime['db']) => db.select().from(jobs).where(eq(jobs.type, 'classify_domains')).all();

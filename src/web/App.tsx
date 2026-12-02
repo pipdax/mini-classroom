@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { type Session, type Topic, api } from './api';
 import { Icon, type IconName, Mark } from './components/Icon';
+import { OnboardingTour } from './components/OnboardingTour';
 import { useResource } from './hooks';
+import { TOUR_STEPS } from './onboarding';
 import { useReminders } from './reminders';
 import { type Route, navigate, routeHash, useRoute } from './router';
 import { DayReviewPage } from './screens/DayReviewPage';
@@ -50,12 +52,37 @@ const TITLES: Record<Route['name'], string> = {
 export function App() {
   const route = useRoute();
   const [menuOpen, setMenuOpen] = useState(false);
+  const onboarding = useResource(api.onboarding, []);
+  const [tourIndex, setTourIndex] = useState<number | null>(null);
+  const [tourSaveError, setTourSaveError] = useState('');
+  const tourDismissed = useRef(false);
+  const tourStep = route.name === 'home' && tourIndex !== null ? TOUR_STEPS[tourIndex] : undefined;
   // 开始的一节放在内存里；刷新学习页时由服务端恢复未完成的一节
   const [session, setSession] = useState<{ session: Session; notice?: string } | null>(null);
   const topics = useResource(() => api.listTopics().then((r) => r.topics), [route.name]);
   useReminders();
 
   useEffect(() => setMenuOpen(false), [route]);
+  useEffect(() => {
+    if (route.name !== 'home') setTourIndex(null);
+    else if (onboarding.data?.seen === false && !tourDismissed.current) setTourIndex(current => current ?? 0);
+  }, [route.name, onboarding.data]);
+
+  async function saveTourStatus() {
+    setTourSaveError('');
+    try {
+      await api.dismissOnboarding();
+    } catch {
+      setTourSaveError('教程已关闭，但未能保存，下次打开时可能再次出现。');
+    }
+  }
+
+  function dismissTour() {
+    tourDismissed.current = true;
+    setTourIndex(null);
+    setMenuOpen(false);
+    void saveTourStatus();
+  }
 
   // 回看页独立展示完整内容，没有侧栏
   if (route.name === 'review') return <DayReviewPage day={route.day} topicId={route.topicId} />;
@@ -69,7 +96,7 @@ export function App() {
 
   return (
     <div className="app">
-      <nav className={`sidebar ${menuOpen ? 'open' : ''}`} aria-label="主导航">
+      <nav className={`sidebar ${menuOpen || tourStep?.sidebar ? 'open' : ''} ${tourStep ? 'tour-navigation' : ''}`} aria-label="主导航">
         <div className="brand">
           <a className="brand-home" href={routeHash({ name: 'home' })} aria-label="微课堂首页" onClick={() => setMenuOpen(false)}>
             <Mark />
@@ -81,7 +108,7 @@ export function App() {
         </div>
         <div className="sidebar-scroll">
           {NAV.map((item) => (
-            <a key={item.label} className="nav-item" href={routeHash(item.route)} aria-current={isCurrent(route, item.route) ? 'page' : undefined} onClick={() => setMenuOpen(false)}>
+            <a key={item.label} className="nav-item" data-tour={item.route.name} href={routeHash(item.route)} aria-current={isCurrent(route, item.route) ? 'page' : undefined} onClick={() => setMenuOpen(false)}>
               <Icon name={item.icon} />
               {item.label}
             </a>
@@ -91,7 +118,7 @@ export function App() {
         <div className="sidebar-bottom">
           <div className="sidebar-preferences" role="group" aria-label="设置与个性化">
             {PREFERENCES_NAV.map((item) => (
-              <a key={item.label} className="nav-item" href={routeHash(item.route)} aria-current={isCurrent(route, item.route) ? 'page' : undefined}>
+              <a key={item.label} className="nav-item" data-tour={item.route.name} href={routeHash(item.route)} aria-current={isCurrent(route, item.route) ? 'page' : undefined}>
                 <Icon name={item.icon} />
                 {item.label}
               </a>
@@ -109,7 +136,8 @@ export function App() {
           <span style={{ width: 8 }} />
         </header>
         <main className="canvas">
-          {route.name === 'home' && <HomeScreen topics={topics.data} topicsError={topics.error} onTopicsChanged={topics.reload} onStart={startSession} />}
+          {route.name === 'home' && tourSaveError && <p className="error-text" role="alert">{tourSaveError} <button type="button" className="card-link" onClick={() => void saveTourStatus()}>重试保存</button></p>}
+          {route.name === 'home' && <HomeScreen topics={topics.data} topicsError={topics.error} onTopicsChanged={topics.reload} onStart={startSession} onOpenTutorial={() => setTourIndex(0)} />}
           {route.name === 'today' && <TodayScreen topics={topics.data} onTopicsChanged={topics.reload} onStart={startSession} />}
           {route.name === 'history' && <HistoryScreen key={route.topicId ?? 'all'} topicId={route.topicId} month={route.month} topics={topics.data} topicsError={topics.error} onTopicsChanged={topics.reload} />}
           {route.name === 'learn' && <LearnScreen initial={session} onDone={() => setSession(null)} />}
@@ -121,6 +149,7 @@ export function App() {
           {route.name === 'personalization' && <PersonalizationScreen tab={route.tab} />}
         </main>
       </div>
+      {tourStep && tourIndex !== null && <OnboardingTour index={tourIndex} onChange={setTourIndex} onDismiss={dismissTour} />}
     </div>
   );
 }

@@ -261,6 +261,8 @@ export function createApp({ services, clock, frontendUrl, webRoot }: AppDeps) {
 
   // ---------- 设置与今天的安排 ----------
 
+  app.get('/api/onboarding', (c) => c.json(preferences.getOnboarding()));
+  app.post('/api/onboarding/dismiss', (c) => c.json(preferences.dismissOnboarding(clock())));
   app.get('/api/settings', (c) => c.json(preferences.getSettings()));
   app.put('/api/settings', async (c) => {
     const { applyToCurrentSession, ...patch } = await body(c, SettingsPatch);

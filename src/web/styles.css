@@ -435,10 +435,7 @@ pre, code { font-family: var(--font-code); }
 .preview-note .pn-title { font-weight: 600; }
 .time-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 
-/* ---------- 回看页：没有侧栏的居中列 ---------- */
-.plain-top { display: flex; align-items: center; justify-content: space-between; height: 48px; max-width: 1148px; margin: 0 auto; padding: 0 24px; }
-.plain-top .brand { margin: 0; padding: 0; }
-.plain-sheet { max-width: 1148px; margin: 0 auto; padding: 24px 24px 64px; }
+/* ---------- 历史课程：内容细分隔，整节课程粗分隔 ---------- */
 .record { padding: 20px 0; border-top: 1px solid var(--rule); }
 .record:first-child { border-top: 0; padding-top: 0; }
 /* 回看页每条记录外包了一层（标出所属知识点），记录之间照样有分隔 */
@@ -633,14 +630,14 @@ pre, code { font-family: var(--font-code); }
   .history-review-grid > .history-sessions { width: 100%; }
   .history-review-sidebar { display: contents; }
   .history-review-sidebar > .panel { width: 100%; }
-  .history-navigation { order: -1; position: sticky; top: 8px; z-index: 5; max-height: calc(100svh - 16px); overflow-y: auto; padding: 8px 16px; }
+  .history-navigation { order: -1; position: sticky; top: 56px; z-index: 5; max-height: calc(100svh - 64px); overflow-y: auto; padding: 8px 16px; }
   .history-navigation-toggle { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 44px; padding: 0; border: 0; background: transparent; text-align: left; font-weight: 500; cursor: pointer; }
   .history-navigation-toggle svg { width: 16px; height: 16px; transform: rotate(90deg); }
   .history-navigation[data-expanded="true"] .history-navigation-toggle svg { transform: rotate(-90deg); }
   .history-navigation[data-expanded="false"] .history-navigation-body { display: none; }
   .history-navigation[data-expanded="true"] .history-navigation-body { padding: 8px 0 12px; }
   .history-navigation-tabs [role="tab"], .history-course-link, .history-point-capsule { min-height: 44px; }
-  .history-scroll-target { scroll-margin-top: 84px; }
+  .history-scroll-target { scroll-margin-top: 132px; }
   .topic-head .ladder { width: 100%; }
   .point.chunk { grid-column: span 1; }
   .map-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

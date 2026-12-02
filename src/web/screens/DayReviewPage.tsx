@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { AskPanel, type AskPanelHandle } from '../components/AskPanel';
-import { Icon, Mark } from '../components/Icon';
+import { Icon } from '../components/Icon';
 import { HistorySessionView } from '../components/HistorySessionView';
 import { HistoryNavigation } from '../components/HistoryNavigation';
 import { SelectionToAsk } from '../components/SelectionToAsk';
@@ -47,72 +47,64 @@ export function DayReviewPage({ day, topicId }: { day: string; topicId?: string 
   }
 
   return (
-    <div style={{ minHeight: '100svh', background: 'var(--ground)' }}>
-      <header className="plain-top">
-        <a className="brand" href={routeHash({ name: 'home' })} aria-label="微课堂首页">
-          <Mark />
-          <span>微课堂</span>
-        </a>
-      </header>
-      <main className="plain-sheet">
-        <a className="back-link" href={routeHash({ name: 'history', topicId, month: day.slice(0, 7) })}><Icon name="back" />返回历史课程</a>
-        <div className="title-row">
-          <div>
-            <h1>{day.slice(0, 4)}年{formatDay(day)}的课程</h1>
-            <p className="sub">{data ? `${data.topic?.title ?? '全部主题'} · ${data.sessions.length} 节课程 · 当天 ${data.entries.length} 次作答` : '正在读取…'}</p>
-            {data && <p className="muted small">展示当天开始或作答过的课程，按原顺序保留完整内容。</p>}
-          </div>
+    <>
+      <a className="back-link" href={routeHash({ name: 'history', topicId, month: day.slice(0, 7) })}><Icon name="back" />返回历史课程</a>
+      <div className="title-row">
+        <div>
+          <h1>{day.slice(0, 4)}年{formatDay(day)}的课程</h1>
+          <p className="sub">{data ? `${data.topic?.title ?? '全部主题'} · ${data.sessions.length} 节课程 · 当天 ${data.entries.length} 次作答` : '正在读取…'}</p>
+          {data && <p className="muted small">展示当天开始或作答过的课程，按原顺序保留完整内容。</p>}
         </div>
-        {review.error && <p className="error-text">{review.error}</p>}
-        {data && data.sessions.length === 0 && <div className="empty">这一天没有课程记录。</div>}
-        {data && data.sessions.length > 0 && (
-          <div className="grid top history-review-grid">
-            <SelectionToAsk
-              scope=".day-records"
-              onQuote={(text, from) => {
-                const id = from.closest<HTMLElement>('[data-point-id]')?.dataset.pointId;
-                if (id) setAskPointId(id);
-                askRef.current?.quote(text);
-              }}
-            />
-            <div className="span-8 history-sessions">
-              {data.sessions.map((session, index) => <HistorySessionView key={session.id} session={session} number={index + 1} allTopics={allTopics} />)}
-            </div>
-            <aside className="span-4 rail history-review-sidebar">
-              <HistoryNavigation key={`${day}:${topicId ?? ''}`} sessions={data.sessions} pointCount={points.length}>
-                <div className="rows">
-                  {points.map((p) => (
-                    <a key={p.id} className="row-card" style={{ minHeight: 48 }} href={routeHash({ name: 'map', pointId: p.id })}>
-                      <span className="row-main row-title">{p.title}</span>
-                      <span className="pill">{STAGE_LABEL[p.stage]}</span>
-                    </a>
-                  ))}
-                </div>
-                {learned.length > 0 ? (
-                  <div className="actions-row">
-                    <button type="button" className="btn history-relearn" onClick={relearn}>
-                      读完还没把握？重新学习其中已学会的 {learned.length} 个
-                    </button>
-                  </div>
-                ) : (
-                  <p className="muted" style={{ marginTop: 12 }}>
-                    这些知识点都还没学会，下一节微课堂本来就会重讲。
-                  </p>
-                )}
-                {message && <p className="notice ok" style={{ marginTop: 12 }}>{message}</p>}
-                {error && <p className="error-text" style={{ marginTop: 12 }}>{error}</p>}
-              </HistoryNavigation>
-              {points.length > 0 && (
-                <AskPanel
-                  ref={askRef}
-                  scope={{ pointId: askPointId ?? points[0]!.id }}
-                  contextTitle={points.find((p) => p.id === (askPointId ?? points[0]!.id))?.title ?? ''}
-                />
-              )}
-            </aside>
+      </div>
+      {review.error && <p className="error-text">{review.error}</p>}
+      {data && data.sessions.length === 0 && <div className="empty">这一天没有课程记录。</div>}
+      {data && data.sessions.length > 0 && (
+        <div className="grid top history-review-grid">
+          <SelectionToAsk
+            scope=".day-records"
+            onQuote={(text, from) => {
+              const id = from.closest<HTMLElement>('[data-point-id]')?.dataset.pointId;
+              if (id) setAskPointId(id);
+              askRef.current?.quote(text);
+            }}
+          />
+          <div className="span-8 history-sessions">
+            {data.sessions.map((session, index) => <HistorySessionView key={session.id} session={session} number={index + 1} allTopics={allTopics} />)}
           </div>
-        )}
-      </main>
-    </div>
+          <aside className="span-4 rail history-review-sidebar">
+            <HistoryNavigation key={`${day}:${topicId ?? ''}`} sessions={data.sessions} pointCount={points.length}>
+              <div className="rows">
+                {points.map((p) => (
+                  <a key={p.id} className="row-card" style={{ minHeight: 48 }} href={routeHash({ name: 'map', pointId: p.id })}>
+                    <span className="row-main row-title">{p.title}</span>
+                    <span className="pill">{STAGE_LABEL[p.stage]}</span>
+                  </a>
+                ))}
+              </div>
+              {learned.length > 0 ? (
+                <div className="actions-row">
+                  <button type="button" className="btn history-relearn" onClick={relearn}>
+                    读完还没把握？重新学习其中已学会的 {learned.length} 个
+                  </button>
+                </div>
+              ) : (
+                <p className="muted" style={{ marginTop: 12 }}>
+                  这些知识点都还没学会，下一节微课堂本来就会重讲。
+                </p>
+              )}
+              {message && <p className="notice ok" style={{ marginTop: 12 }}>{message}</p>}
+              {error && <p className="error-text" style={{ marginTop: 12 }}>{error}</p>}
+            </HistoryNavigation>
+            {points.length > 0 && (
+              <AskPanel
+                ref={askRef}
+                scope={{ pointId: askPointId ?? points[0]!.id }}
+                contextTitle={points.find((p) => p.id === (askPointId ?? points[0]!.id))?.title ?? ''}
+              />
+            )}
+          </aside>
+        </div>
+      )}
+    </>
   );
 }

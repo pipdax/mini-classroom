@@ -46,7 +46,7 @@ const TITLES: Record<Route['name'], string> = {
   library: '速查表与导出',
   settings: '设置',
   personalization: '个性化',
-  review: '按天回看',
+  review: '历史课程',
 };
 
 export function App() {
@@ -94,8 +94,6 @@ export function App() {
     setTourClosing(true);
   }
 
-  // 回看页独立展示完整内容，没有侧栏
-  if (route.name === 'review') return <DayReviewPage day={route.day} topicId={route.topicId} />;
   // 认知星图占满整个窗口，侧栏收进左上角的下拉菜单
   if (route.name === 'starmap') return <StarMapScreen pointId={route.pointId} knownId={route.knownId} domainId={route.domainId} menu={<NavDropdown route={route} topics={topics.data ?? []} />} />;
 
@@ -150,6 +148,7 @@ export function App() {
           {route.name === 'home' && <HomeScreen topics={topics.data} topicsError={topics.error} onTopicsChanged={topics.reload} onStart={startSession} onOpenTutorial={() => setTourIndex(0)} />}
           {route.name === 'today' && <TodayScreen topics={topics.data} onTopicsChanged={topics.reload} onStart={startSession} />}
           {route.name === 'history' && <HistoryScreen key={route.topicId ?? 'all'} topicId={route.topicId} month={route.month} topics={topics.data} topicsError={topics.error} onTopicsChanged={topics.reload} />}
+          {route.name === 'review' && <DayReviewPage key={`${route.day}:${route.topicId ?? ''}`} day={route.day} topicId={route.topicId} />}
           {route.name === 'learn' && <LearnScreen initial={session} onDone={() => setSession(null)} />}
           {route.name === 'map' && <MapScreen pointId={route.pointId} />}
           {route.name === 'topic' && <TopicScreen key={route.topicId} topicId={route.topicId} onTopicsChanged={topics.reload} />}
@@ -166,6 +165,7 @@ export function App() {
 
 function isCurrent(route: Route, target: Route): boolean {
   if (target.name === 'today') return route.name === 'today' || route.name === 'learn';
+  if (target.name === 'history') return route.name === 'history' || route.name === 'review';
   return route.name === target.name;
 }
 

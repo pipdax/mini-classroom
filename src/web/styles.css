@@ -688,10 +688,12 @@ pre, code { font-family: var(--font-code); }
 .spatial-legend .lg-dust { width: 3px; height: 3px; border-radius: 0; background: var(--muted); }
 .spatial-legend .lg-hollow { border: 1.5px solid var(--accent); background: transparent; }
 
-/* 认知星图：独占整个窗口，左上角只有“返回首页”和下拉菜单，其余空间都给星图 */
+/* 认知星图：独占整个窗口，左上角保留品牌标识、返回首页和下拉菜单，其余空间都给星图 */
 .starmap-page { display: flex; flex-direction: column; gap: 12px; height: 100svh; padding: 10px 16px 16px; background: var(--ground); }
 .starmap-top { display: flex; align-items: center; gap: 12px; min-height: 40px; min-width: 0; }
 .starmap-nav { display: flex; align-items: center; gap: 2px; flex: none; }
+.starmap-nav .brand { gap: 8px; margin: 0 8px 0 0; padding: 0; font-size: var(--fs-body); white-space: nowrap; }
+.starmap-nav .brand svg { width: 20px; height: 20px; }
 .starmap-top h1 { flex: none; font-size: 17px; font-weight: 600; }
 .starmap-summary { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .starmap-page .spatial-bar { margin-bottom: 0; }

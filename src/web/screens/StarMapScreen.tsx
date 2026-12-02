@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from 'react';
 import { Autocomplete } from '@base-ui/react/autocomplete';
 import { type CognitiveMap, api } from '../api';
-import { Icon } from '../components/Icon';
+import { Icon, Mark } from '../components/Icon';
 import { DomainPanel, ExistingPanel, UnassignedPanel } from '../components/DomainPanels';
 import { type FocusRequest, SpatialMap } from '../components/SpatialMap';
 import { UNASSIGNED_ID } from '../../domain/spatial';
@@ -11,7 +11,7 @@ import { PointPanel, summaryLine } from './MapScreen';
 
 /**
  * 认知星图：认知地图的空间视图，独占整个窗口，不显示侧栏。
- * 左上角只留“返回首页”和下拉菜单（menu 由外壳传入），其余空间都给星图；点开知识点或领域时详情在右侧。
+ * 左上角保留品牌标识、返回首页和下拉菜单，其余空间都给星图；点开知识点或领域时详情在右侧。
  */
 export function StarMapScreen({ pointId, knownId, domainId, menu }: { pointId?: string; knownId?: string; domainId?: string; menu: ReactNode }) {
   const map = useResource(() => api.map(), []);
@@ -23,6 +23,10 @@ export function StarMapScreen({ pointId, knownId, domainId, menu }: { pointId?: 
     <div className="starmap-page">
       <header className="starmap-top">
         <div className="starmap-nav">
+          <a className="brand" href={routeHash({ name: 'home' })} aria-label="微课堂首页" title="返回首页">
+            <Mark />
+            <span>微课堂</span>
+          </a>
           <a className="icon-btn" href={routeHash({ name: 'home' })} aria-label="返回首页" title="返回首页">
             <Icon name="home" />
           </a>

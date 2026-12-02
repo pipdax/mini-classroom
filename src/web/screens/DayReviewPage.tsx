@@ -3,6 +3,7 @@ import { api } from '../api';
 import { AskPanel, type AskPanelHandle } from '../components/AskPanel';
 import { Icon, Mark } from '../components/Icon';
 import { HistorySessionView } from '../components/HistorySessionView';
+import { HistoryNavigation } from '../components/HistoryNavigation';
 import { SelectionToAsk } from '../components/SelectionToAsk';
 import { useResource } from '../hooks';
 import { STAGE_LABEL, formatDay } from '../labels';
@@ -65,7 +66,7 @@ export function DayReviewPage({ day, topicId }: { day: string; topicId?: string 
         {review.error && <p className="error-text">{review.error}</p>}
         {data && data.sessions.length === 0 && <div className="empty">这一天没有课程记录。</div>}
         {data && data.sessions.length > 0 && (
-          <div className="grid top">
+          <div className="grid top history-review-grid">
             <SelectionToAsk
               scope=".day-records"
               onQuote={(text, from) => {
@@ -77,13 +78,8 @@ export function DayReviewPage({ day, topicId }: { day: string; topicId?: string 
             <div className="span-8 history-sessions">
               {data.sessions.map((session, index) => <HistorySessionView key={session.id} session={session} number={index + 1} allTopics={allTopics} />)}
             </div>
-            <aside className="span-4 rail">
-              <section className="panel" aria-labelledby="day-points">
-                <header>
-                  <h2 id="day-points">
-                    这一天的知识点 <span className="chip">{points.length}</span>
-                  </h2>
-                </header>
+            <aside className="span-4 rail history-review-sidebar">
+              <HistoryNavigation key={`${day}:${topicId ?? ''}`} sessions={data.sessions} pointCount={points.length}>
                 <div className="rows">
                   {points.map((p) => (
                     <a key={p.id} className="row-card" style={{ minHeight: 48 }} href={routeHash({ name: 'map', pointId: p.id })}>
@@ -94,7 +90,7 @@ export function DayReviewPage({ day, topicId }: { day: string; topicId?: string 
                 </div>
                 {learned.length > 0 ? (
                   <div className="actions-row">
-                    <button type="button" className="btn" onClick={relearn}>
+                    <button type="button" className="btn history-relearn" onClick={relearn}>
                       读完还没把握？重新学习其中已学会的 {learned.length} 个
                     </button>
                   </div>
@@ -105,7 +101,7 @@ export function DayReviewPage({ day, topicId }: { day: string; topicId?: string 
                 )}
                 {message && <p className="notice ok" style={{ marginTop: 12 }}>{message}</p>}
                 {error && <p className="error-text" style={{ marginTop: 12 }}>{error}</p>}
-              </section>
+              </HistoryNavigation>
               {points.length > 0 && (
                 <AskPanel
                   ref={askRef}

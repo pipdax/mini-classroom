@@ -5,13 +5,19 @@ import { routeHash } from '../router';
 import { AnswerArea, QuestionStem, initialDraft } from './Questions';
 import { RecordView, ReviewExplanation } from './RecordView';
 
+/** 同一个内容可能出现在不同课程中，定位标识同时包含课程和内容。 */
+export function historyTargetId(sessionId: string, itemId?: string): string {
+  const session = encodeURIComponent(sessionId);
+  return itemId === undefined ? `session-${session}` : `session-${session}-item-${encodeURIComponent(itemId)}`;
+}
+
 /** 按原顺序回看一节完整课程，明确区分已作答和未作答内容。 */
 export function HistorySessionView({ session, number, allTopics }: { session: HistorySession; number: number; allTopics: boolean }) {
   return (
-    <section className="history-session" aria-labelledby={`session-${session.id}`}>
+    <section className="history-session" aria-labelledby={historyTargetId(session.id)}>
       <header className="history-session-heading">
         <div>
-          <h2 id={`session-${session.id}`}>课程 {number}</h2>
+          <h2 id={historyTargetId(session.id)} className="history-scroll-target" tabIndex={-1}>课程 {number}</h2>
           <p className="muted small"><time dateTime={session.startedAt}>{formatTime(session.startedAt)}</time> 开始 · {session.items.length} 项内容</p>
         </div>
         <div className="actions-row">
@@ -21,7 +27,7 @@ export function HistorySessionView({ session, number, allTopics }: { session: Hi
       </header>
       <div className="day-records">
         {session.items.map(item => (
-          <div key={item.id} data-point-id={item.point.id}>
+          <div key={item.id} id={historyTargetId(session.id, item.id)} className="history-scroll-target" tabIndex={-1} data-point-id={item.point.id}>
             <HistoryItemView item={item} label={allTopics ? `${item.topicTitle} · ${item.point.title}` : item.point.title} />
           </div>
         ))}

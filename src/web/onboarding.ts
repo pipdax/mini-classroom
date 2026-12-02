@@ -61,6 +61,20 @@ export const TOUR_STEPS: readonly TourStep[] = [
 export interface TourRect { left: number; top: number; width: number; height: number }
 interface Size { width: number; height: number }
 
+/** 以问号中心为收拢落点，起始圆覆盖整个窗口，卡片等比缩小至按钮内。 */
+export function getTourExitGeometry(card: TourRect, help: TourRect, viewport: Size) {
+  const centerX = help.left + help.width / 2;
+  const centerY = help.top + help.height / 2;
+  return {
+    centerX,
+    centerY,
+    translateX: centerX - (card.left + card.width / 2),
+    translateY: centerY - (card.top + card.height / 2),
+    scale: Math.min(help.width / card.width, help.height / card.height, 1),
+    radius: Math.hypot(Math.max(centerX, viewport.width - centerX), Math.max(centerY, viewport.height - centerY)),
+  };
+}
+
 /** 在可见目标旁放置提示；空间不足时优先保住提示和操作按钮。 */
 export function getTourLayout(target: TourRect | null, viewport: Size, card: Size) {
   const margin = 16;

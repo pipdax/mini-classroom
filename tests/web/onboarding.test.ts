@@ -1,12 +1,33 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { getTourLayout, type TourRect } from '../../src/web/onboarding';
+import { getTourExitGeometry, getTourLayout, type TourRect } from '../../src/web/onboarding';
 import { HomeScreen } from '../../src/web/screens/HomeScreen';
 
 function overlaps(a: TourRect, b: TourRect) {
   return a.left < b.left + b.width && a.left + a.width > b.left && a.top < b.top + b.height && a.top + a.height > b.top;
 }
+
+describe('教程退出的落点', () => {
+  it.each([
+    { name: '桌面', card: { left: 234, top: 630, width: 380, height: 254 }, help: { left: 1346, top: 44, width: 32, height: 32 }, viewport: { width: 1440, height: 900 } },
+    { name: '手机', card: { left: 16, top: 272, width: 288, height: 242 }, help: { left: 260, top: 100, width: 44, height: 44 }, viewport: { width: 320, height: 568 } },
+  ])('$name：卡片中心落在问号中心，缩小后的卡片完整收进按钮', ({ card, help, viewport }) => {
+    const motion = getTourExitGeometry(card, help, viewport);
+    expect(card.left + card.width / 2 + motion.translateX).toBeCloseTo(help.left + help.width / 2);
+    expect(card.top + card.height / 2 + motion.translateY).toBeCloseTo(help.top + help.height / 2);
+    expect(motion.scale).toBeGreaterThan(0);
+    expect(motion.scale).toBeLessThan(1);
+    expect(card.width * motion.scale).toBeLessThanOrEqual(help.width);
+    expect(card.height * motion.scale).toBeLessThanOrEqual(help.height);
+    // 收拢开始时遮罩覆盖四角，避免动画第一帧突然露出背景。
+    for (const x of [0, viewport.width]) {
+      for (const y of [0, viewport.height]) {
+        expect(Math.hypot(x - motion.centerX, y - motion.centerY)).toBeLessThanOrEqual(motion.radius);
+      }
+    }
+  });
+});
 
 describe('教程提示的位置', () => {
   it.each([

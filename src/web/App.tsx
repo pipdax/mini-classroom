@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { type Session, type Topic, api } from './api';
 import { Icon, type IconName, Mark } from './components/Icon';
 import { OnboardingTour } from './components/OnboardingTour';
@@ -54,6 +54,7 @@ export function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const onboarding = useResource(api.onboarding, []);
   const [tourIndex, setTourIndex] = useState<number | null>(null);
+  const [tourClosing, setTourClosing] = useState(false);
   const [tourSaveError, setTourSaveError] = useState('');
   const tourDismissed = useRef(false);
   const tourStep = route.name === 'home' && tourIndex !== null ? TOUR_STEPS[tourIndex] : undefined;
@@ -64,24 +65,33 @@ export function App() {
 
   useEffect(() => setMenuOpen(false), [route]);
   useEffect(() => {
-    if (route.name !== 'home') setTourIndex(null);
+    if (route.name !== 'home') {
+      setTourIndex(null);
+      setTourClosing(false);
+    }
     else if (onboarding.data?.seen === false && !tourDismissed.current) setTourIndex(current => current ?? 0);
   }, [route.name, onboarding.data]);
 
-  async function saveTourStatus() {
+  const saveTourStatus = useCallback(async () => {
     setTourSaveError('');
     try {
       await api.dismissOnboarding();
     } catch {
       setTourSaveError('教程已关闭，但未能保存，下次打开时可能再次出现。');
     }
-  }
+  }, []);
 
-  function dismissTour() {
+  const dismissTour = useCallback(() => {
     tourDismissed.current = true;
     setTourIndex(null);
+    setTourClosing(false);
     setMenuOpen(false);
     void saveTourStatus();
+  }, [saveTourStatus]);
+
+  function closeTour() {
+    setMenuOpen(false);
+    setTourClosing(true);
   }
 
   // 回看页独立展示完整内容，没有侧栏
@@ -96,7 +106,7 @@ export function App() {
 
   return (
     <div className="app">
-      <nav className={`sidebar ${menuOpen || tourStep?.sidebar ? 'open' : ''} ${tourStep ? 'tour-navigation' : ''}`} aria-label="主导航">
+      <nav className={`sidebar ${!tourClosing && (menuOpen || tourStep?.sidebar) ? 'open' : ''} ${tourStep ? 'tour-navigation' : ''}`} aria-label="主导航">
         <div className="brand">
           <a className="brand-home" href={routeHash({ name: 'home' })} aria-label="微课堂首页" onClick={() => setMenuOpen(false)}>
             <Mark />
@@ -149,7 +159,7 @@ export function App() {
           {route.name === 'personalization' && <PersonalizationScreen tab={route.tab} />}
         </main>
       </div>
-      {tourStep && tourIndex !== null && <OnboardingTour index={tourIndex} onChange={setTourIndex} onDismiss={dismissTour} />}
+      {tourStep && tourIndex !== null && <OnboardingTour index={tourIndex} closing={tourClosing} onChange={setTourIndex} onClose={closeTour} onDismiss={dismissTour} />}
     </div>
   );
 }

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { type PlacementState, api } from '../api';
-import { OPTION_LETTERS, PRIORITY_LABEL, formatDay } from '../labels';
+import { OPTION_LETTERS, PRIORITY_LABEL, REVIEW_INTENSITY_DESCRIPTION, REVIEW_INTENSITY_LABEL, formatDay } from '../labels';
 import { usePolling, useResource } from '../hooks';
 import { openReview, routeHash } from '../router';
 import { RichMarkdown } from '../RichMarkdown';
 import { TopicSection } from './MapScreen';
 import { TopicBrief } from '../components/TopicBrief';
+import { REVIEW_INTENSITIES, type ReviewIntensity } from '../../domain/review';
 
 const UNKNOWN = -1;
 
@@ -26,11 +27,12 @@ export function TopicScreen({ topicId, onTopicsChanged }: { topicId: string; onT
   }, [reloadMap, reloadPlacement, onTopicsChanged]);
   usePolling(topic?.graphStatus === 'pending' || placement.data?.status === 'preparing', refresh);
 
-  async function update(patch: { status?: 'active' | 'paused'; priority?: number }) {
+  async function update(patch: Parameters<typeof api.updateTopic>[1]) {
     setError('');
     try {
       await api.updateTopic(topicId, patch);
-      refresh();
+      await reloadMap();
+      onTopicsChanged();
     } catch (e) {
       setError((e as Error).message);
     }
@@ -72,7 +74,8 @@ export function TopicScreen({ topicId, onTopicsChanged }: { topicId: string; onT
       </div>
       {error && <p className="error-text" style={{ marginBottom: 12 }}>{error}</p>}
       {topic.learningBrief && <details className="topic-saved-brief"><summary>已确认的学习目标</summary><TopicBrief brief={topic.learningBrief} /></details>}
-      {topic.status === 'paused' && <p className="notice" style={{ marginBottom: 16 }}>这个主题已暂停：不再新学，学过的知识点照常复习。</p>}
+      {topic.status === 'paused' && <p className="notice" style={{ marginBottom: 16 }}>这个主题已暂停新学，复习按下面的设置安排。</p>}
+      <TopicReviewSettings intensity={topic.reviewIntensity} save={(reviewIntensity) => update({ reviewIntensity })} />
 
       {topic.graphStatus === 'ready' && placement.data && !settled && (
         <PlacementPanel topicId={topicId} state={placement.data} onChanged={refresh} />
@@ -93,7 +96,7 @@ export function TopicScreen({ topicId, onTopicsChanged }: { topicId: string; onT
                 <p className="num">推断已会 {placement.data.summary.inferred} 个</p>
                 <p className="num">从头学 {placement.data.summary.unknown} 个</p>
                 <p className="muted small" style={{ marginTop: 8 }}>
-                  推断已会的会在接下来几节里各抽查一题。
+                  启用复习后，推断已会的知识点会在接下来的课堂中抽查确认。
                 </p>
               </section>
             )}
@@ -116,6 +119,39 @@ export function TopicScreen({ topicId, onTopicsChanged }: { topicId: string; onT
         </div>
       )}
     </>
+  );
+}
+
+/** 主题默认跟随全局，也可单独选择复习力度。 */
+export function TopicReviewSettings({ intensity, save }: { intensity: ReviewIntensity | null; save: (intensity: ReviewIntensity | null) => Promise<void> }) {
+  const [saving, setSaving] = useState(false);
+
+  async function change(value: string) {
+    if (saving) return;
+    const next = REVIEW_INTENSITIES.find((option) => option === value) ?? null;
+    setSaving(true);
+    try {
+      await save(next);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section className="panel white" aria-labelledby="topic-review-title">
+      <header><h2 id="topic-review-title">这个主题的复习力度</h2></header>
+      <label className="field">
+        <span className="label">复习安排</span>
+        <select aria-label="这个主题的复习力度" value={intensity ?? 'inherit'} disabled={saving} onChange={(event) => void change(event.target.value)}>
+          <option value="inherit">跟随全局设置</option>
+          {REVIEW_INTENSITIES.map((option) => <option key={option} value={option}>{REVIEW_INTENSITY_LABEL[option]}</option>)}
+        </select>
+      </label>
+      <p className="hint">自动保存，从下一节生效，正在进行的课堂保持原样。单独设置只影响这个主题。</p>
+      <p className="hint" aria-live="polite">{intensity === null
+        ? '使用“个性化 → 课堂学习”中的复习强度，之后也随全局调整。选择不复习时，认知地图保留实际掌握阶段，不会自动变成熟练。'
+        : REVIEW_INTENSITY_DESCRIPTION[intensity]}</p>
+    </section>
   );
 }
 

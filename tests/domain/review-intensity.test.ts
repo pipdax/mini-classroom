@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { UNLEARNED, applyLessonOutcome, applyReviewOutcome, isDue, relearn, reviewCompleted } from '../../src/domain/memory';
+import { type MemoryState, UNLEARNED, applyLessonOutcome, applyReviewOutcome, isDue, relearn, reviewCompleted, reviewDueAt } from '../../src/domain/memory';
+import { assemble, type PoolItem } from '../../src/domain/assemble';
+import { type GraphPoint } from '../../src/domain/edge';
+import { masteryOf } from '../../src/domain/mastery';
+import { planPool } from '../../src/domain/plan-pool';
 import { EMPTY_REVIEW_PROGRESS, nextReviewProgress } from '../../src/domain/review';
 
 const day1 = new Date('2026-11-03T09:00:00Z');
@@ -7,6 +11,64 @@ const day2 = new Date('2026-11-04T09:00:00Z');
 const easy = { correct: true, selfRating: 'easy' } as const;
 const good = { correct: true, selfRating: 'good' } as const;
 const forms = { explainForm: 'explain_direct', questionForm: 'mcq' };
+
+describe('不复习与主题独立设置', () => {
+  const learned = applyLessonOutcome(UNLEARNED, forms, good, day1);
+  const later = new Date('2027-11-03T09:00:00Z');
+  const point = (id: string, reviewIntensity: GraphPoint['reviewIntensity'] = null): GraphPoint => ({
+    id, topicId: id, position: 0, prerequisiteIds: [], reviewIntensity,
+  });
+  const item = (id: string, kind: PoolItem['kind'], questionForm = 'mcq'): PoolItem => ({
+    id, knowledgePointId: id, kind, form: kind === 'lesson' ? 'explain_direct' : questionForm, questionForm, estSeconds: 60,
+  });
+
+  it.each(['recall', 'apply', 'retain'] as const)('不复习时 %s 不再到期，也不被当作已完成巩固', (stage) => {
+    const state = { ...learned, stage, pendingContrast: true };
+    const before = structuredClone(state);
+    expect(reviewDueAt(state, 'none')).toBeNull();
+    expect(isDue(state, later, 'none')).toBe(false);
+    expect(reviewCompleted(state, 'none')).toBe(false);
+    expect(state).toEqual(before);
+    expect(isDue(state, later, 'high')).toBe(true);
+  });
+
+  it('不复习保留当场检验、真实阶段和后续知识点的学习资格', () => {
+    const state = applyLessonOutcome(UNLEARNED, forms, easy, day1, { intensity: 'none', answeredAt: day1, timeZone: 'UTC' });
+    expect(state.stage).toBe('recall');
+    expect(masteryOf(state)).toBeLessThan(0.6);
+    const points = [point('learned'), { ...point('next'), prerequisiteIds: ['learned'] }];
+    const result = assemble({ points, states: new Map([['learned', state]]), pool: [item('learned', 'review'), item('next', 'lesson')], now: later, budgetSeconds: 60, maxNewPerSession: 1, reviewIntensity: 'none' });
+    expect(result.items.map((entry) => entry.knowledgePointId)).toEqual(['next']);
+    expect(result.newPaused).toBe(false);
+  });
+
+  it('不复习停止抽查和已学内容的对比复习，未学懂的内容仍继续讲解', () => {
+    const points = ['inferred', 'contrast', 'understand', 'new'].map((id) => point(id));
+    const states = new Map<string, MemoryState>([
+      ['inferred', { ...UNLEARNED, stage: 'inferred' }],
+      ['contrast', { ...learned, pendingContrast: true }],
+      ['understand', { ...UNLEARNED, stage: 'understand' }],
+    ]);
+    const needs = planPool({ points, states, pool: [], now: later, horizonMs: 0, newCount: 2, reviewIntensity: 'none' });
+    expect(needs.map((need) => need.knowledgePointId)).toEqual(['understand', 'new']);
+    expect(needs.every((need) => need.kind === 'lesson' && need.questionForm === 'mcq')).toBe(true);
+    const result = assemble({ points, states, pool: [item('inferred', 'review'), { ...item('contrast', 'lesson'), form: 'explain_contrast' }, item('understand', 'lesson'), item('new', 'lesson')], now: later, budgetSeconds: 600, maxNewPerSession: 2, reviewIntensity: 'none' });
+    expect(result.items.map((entry) => entry.knowledgePointId).sort()).toEqual(['new', 'understand']);
+  });
+
+  it('同一节里按各主题选择复习内容和题型，全局不复习也保留单独启用的主题', () => {
+    const points = [point('off', 'none'), point('light', 'low'), point('full', 'high'), point('inherit')];
+    const states = new Map(points.map((p) => [p.id, learned]));
+    const needs = planPool({ points, states, pool: [], now: later, horizonMs: 0, newCount: 2, reviewIntensity: 'none' });
+    expect(needs).toEqual([
+      { knowledgePointId: 'light', kind: 'review', questionForm: 'mcq' },
+      { knowledgePointId: 'full', kind: 'review', questionForm: 'short_answer' },
+    ]);
+    const pool = points.flatMap((p) => [item(p.id, 'review'), { ...item(p.id, 'review', 'short_answer'), id: `${p.id}-short` }]);
+    const result = assemble({ points, states, pool, now: later, budgetSeconds: 600, maxNewPerSession: 2, reviewIntensity: 'none' });
+    expect(result.items.map((entry) => [entry.knowledgePointId, entry.questionForm])).toEqual([['light', 'mcq'], ['full', 'short_answer']]);
+  });
+});
 
 describe('轻量巩固的结束条件', () => {
   it('首次选择题答对且轻松即可完成，保留记忆和前置学习进度', () => {

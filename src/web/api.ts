@@ -91,7 +91,7 @@ export const api = {
     request<TopicDraft>('POST', `/api/topic-drafts/${id}/messages`, { message: input.content, images: input.images, revision }),
   replyTopicDraft: (id: string, revision: number) => request<TopicDraft>('POST', `/api/topic-drafts/${id}/reply`, { revision }),
   confirmTopicDraft: (id: string, revision: number) => request<{ topicId: string }>('POST', `/api/topic-drafts/${id}/confirm`, { revision }),
-  updateTopic: (topicId: string, patch: { status?: 'active' | 'paused'; priority?: number }) =>
+  updateTopic: (topicId: string, patch: Parameters<Learning['updateTopic']>[1]) =>
     request<Topic>('PATCH', `/api/topics/${topicId}`, patch),
 
   placement: (topicId: string) => request<PlacementState>('GET', `/api/topics/${topicId}/placement`),

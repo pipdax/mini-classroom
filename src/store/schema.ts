@@ -1,6 +1,6 @@
 import { blob, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { TopicBrief, TopicMessage } from '../shared/topic-planning';
-import type { ReviewProgress } from '../domain/review';
+import { REVIEW_INTENSITIES, type ReviewProgress } from '../domain/review';
 
 // 时间统一存毫秒时间戳
 const timestamp = (name: string) => integer(name, { mode: 'timestamp_ms' });
@@ -10,10 +10,12 @@ export const topics = sqliteTable('topics', {
   id: text('id').primaryKey(),
   title: text('title').notNull(),
   learningBrief: text('learning_brief', { mode: 'json' }).$type<TopicBrief>(),
-  // 暂停的主题不再新学，复习照常进行
+  // 暂停的主题不再新学，复习仍按该主题的力度安排
   status: text('status', { enum: ['active', 'paused'] }).notNull().default('active'),
   // 新学按优先级轮换：1 低、2 中、3 高
   priority: integer('priority').notNull().default(1),
+  // 为空时跟随全局复习力度
+  reviewIntensity: text('review_intensity', { enum: REVIEW_INTENSITIES }),
   graphStatus: text('graph_status', { enum: ['pending', 'ready', 'failed'] }).notNull().default('pending'),
   // 摸底诊断：没做完之前这个主题不新学；跳过则所有知识点从未学开始
   placementStatus: text('placement_status', { enum: ['pending', 'preparing', 'testing', 'done', 'skipped'] })
@@ -132,7 +134,7 @@ export const sessions = sqliteTable('sessions', {
   finishedAt: timestamp('finished_at'),
   budgetSeconds: integer('budget_seconds').notNull(),
   // 本节固定使用开始时的强度和时区，设置变化从下一节生效
-  reviewIntensity: text('review_intensity', { enum: ['low', 'high'] }).notNull().default('high'),
+  reviewIntensity: text('review_intensity', { enum: REVIEW_INTENSITIES }).notNull().default('high'),
   timeZone: text('time_zone'),
   // 这一节的新知识点来自哪个主题，用于新学按主题轮换
   newTopicId: text('new_topic_id'),
@@ -148,6 +150,8 @@ export const sessionItems = sqliteTable(
     sessionId: text('session_id').notNull().references(() => sessions.id),
     itemId: text('item_id').notNull().references(() => items.id),
     position: integer('position').notNull(),
+    // 开始本节时的主题设置；为空时使用本节的全局力度
+    topicReviewIntensity: text('topic_review_intensity', { enum: REVIEW_INTENSITIES }),
     // 这一项在本节中的用途，组装时确定：新学、重讲、对比讲解、复习、抽查
     purpose: text('purpose', { enum: ['new', 'advance', 'contrast', 'review', 'spot_check'] }).notNull().default('new'),
   },
@@ -165,7 +169,7 @@ export const attempts = sqliteTable('attempts', {
   feedback: text('feedback'),
   selfRating: text('self_rating', { enum: ['hard', 'good', 'easy'] }),
   // 当前课堂可以换档，已提交的作答仍按提交时的规则更新记忆
-  reviewIntensity: text('review_intensity', { enum: ['low', 'high'] }).notNull().default('high'),
+  reviewIntensity: text('review_intensity', { enum: REVIEW_INTENSITIES }).notNull().default('high'),
   // 记忆状态是否已按本次作答更新（答对时要等自评后才更新）
   applied: integer('applied', { mode: 'boolean' }).notNull().default(false),
   // 按本次作答更新之前的记忆状态，申诉改判时据此还原

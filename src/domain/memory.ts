@@ -117,7 +117,7 @@ export function applyReviewOutcome(state: MemoryState, questionForm: string, out
   if (!hasSchedule(state.stage) || state.card === null) throw new Error('知识点尚未进入回忆阶段，不能按复习结果更新');
   const card = scheduler.next(state.card, now, toGrade(outcome)).card;
   if (!outcome.correct) return { ...state, ...afterWrong(state, outcome), reviewProgress, card, lastQuestionForm: questionForm, stage: 'recall' };
-  const stage = context?.intensity === 'low' ? state.stage : promote(state.stage, card);
+  const stage = (context?.intensity ?? 'high') === 'high' ? promote(state.stage, card) : state.stage;
   return { ...state, ...afterRight(), reviewProgress, card, lastQuestionForm: questionForm, stage };
 }
 
@@ -184,9 +184,9 @@ export function reviewCompleted(state: MemoryState, intensity: ReviewIntensity):
   return intensity === 'low' && hasSchedule(state.stage) && !state.pendingContrast && state.reviewProgress?.completed === true;
 }
 
-/** 所有复习入口共用的到期时间，已完成轻量巩固时不再排期。 */
+/** 所有复习入口共用的到期时间；不复习或已完成轻量巩固时不再排期。 */
 export function reviewDueAt(state: MemoryState, intensity: ReviewIntensity): Date | null {
-  if (!hasSchedule(state.stage) || reviewCompleted(state, intensity)) return null;
+  if (intensity === 'none' || !hasSchedule(state.stage) || reviewCompleted(state, intensity)) return null;
   return state.card?.due ?? null;
 }
 

@@ -104,6 +104,7 @@ export function loadPoints(db: Executor): PointInfo[] {
     position: point.position,
     topicId: point.topicId,
     topicTitle: topic.title,
+    reviewIntensity: topic.reviewIntensity,
     learningBrief: topic.learningBrief,
     learnable: topic.status === 'active' && (topic.placementStatus === 'done' || topic.placementStatus === 'skipped'),
     decomposed: point.origin === 'decomposed',

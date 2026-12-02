@@ -1,4 +1,17 @@
 import type { ItemPurpose, Stage } from './api';
+import type { ReviewIntensity } from '../domain/review';
+
+export const REVIEW_INTENSITY_LABEL: Record<ReviewIntensity, string> = {
+  none: '不复习',
+  low: '低 · 轻量巩固',
+  high: '高 · 持续巩固',
+};
+
+export const REVIEW_INTENSITY_DESCRIPTION: Record<ReviewIntensity, string> = {
+  none: '保留新知识的讲解和当场小题，未学懂的内容会继续讲解；学过后不再自动安排复习或抽查。认知地图保留实际掌握阶段，知识点可能一直停留在回忆等阶段，不会自动变成熟练。',
+  low: '首次选择题答对并自评轻松后，不再自动复习。有过困难或仅达到良好的内容，连续两次在不同日期答对且最后一次轻松后，完成轻量巩固。小题和常规复习使用选择题，遇到误解会先重新讲清楚。',
+  high: '按掌握情况持续安排间隔复习：轻松内容的间隔逐渐拉长，需要巩固的内容继续确认，结合选择、简答和应用题等形式检验。',
+};
 
 /** 掌握阶段，按阶梯顺序 */
 export const STAGES: Stage[] = ['unlearned', 'inferred', 'understand', 'recall', 'apply', 'retain'];

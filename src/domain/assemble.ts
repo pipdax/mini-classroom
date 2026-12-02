@@ -58,14 +58,15 @@ export function assemble(input: AssembleInput): AssembleResult {
   const included = points.filter((p) => !p.excluded);
   const excludedIds = new Set(points.filter((p) => p.excluded).map((p) => p.id));
   const byPosition = new Map(points.map((p) => [p.id, p.position]));
-  const usable = pool.filter((item) => (reviewIntensity !== 'low' || item.questionForm === 'mcq') && (!mobile || isMobileForm(item.questionForm)));
+  const intensities = new Map(points.map((p) => [p.id, p.reviewIntensity ?? reviewIntensity]));
+  const usable = pool.filter((item) => (intensities.get(item.knowledgePointId) === 'high' || item.questionForm === 'mcq') && (!mobile || isMobileForm(item.questionForm)));
   const seconds = (item: PoolItem) => item.estSeconds * timeFactor;
   const pick = (pointId: string, kind: PoolItem['kind'], lastForm: string | null) =>
     pickItem(usable, pointId, kind, lastForm, mobile);
 
   // 1. 到期复习
   const dueStates = included
-    .filter((p) => isDue(stateOf(p.id), now, reviewIntensity))
+    .filter((p) => isDue(stateOf(p.id), now, p.reviewIntensity ?? reviewIntensity))
     .map((p) => ({ id: p.id, state: stateOf(p.id) }))
     .sort((a, b) => retrievability(a.state.card!, now) - retrievability(b.state.card!, now));
   const reviews: PoolItem[] = [];
@@ -79,7 +80,7 @@ export function assemble(input: AssembleInput): AssembleResult {
 
   // 2. 抽查推断掌握的知识点
   const spotChecks = included
-    .filter((p) => stateOf(p.id).stage === 'inferred')
+    .filter((p) => stateOf(p.id).stage === 'inferred' && intensities.get(p.id) !== 'none')
     .sort((a, b) => a.position - b.position)
     .map((p) => pick(p.id, 'review', null))
     .filter((item): item is PoolItem => item !== undefined)

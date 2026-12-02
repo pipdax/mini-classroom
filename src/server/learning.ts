@@ -47,7 +47,7 @@ import {
   saveState,
   wasDecomposed,
 } from '../store/repo';
-import { attempts, illustrations, items, jobs, memoryStates, sessionItems, sessions, topics } from '../store/schema';
+import { attempts, illustrations, items, jobs, knowledgePoints, memoryStates, sessionItems, sessions, topics } from '../store/schema';
 import {
   type Answer,
   type Appeal,
@@ -106,13 +106,22 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
     return db.select().from(topics).orderBy(asc(topics.createdAt)).all();
   }
 
-  /** 暂停或恢复主题、调整优先级。暂停的主题不再新学，复习照常进行。 */
-  function updateTopic(topicId: string, patch: { status?: 'active' | 'paused'; priority?: number }, now: Date) {
+  /** 调整主题的新学与复习安排；已有课程保持开始时的设置。 */
+  function updateTopic(topicId: string, patch: { status?: 'active' | 'paused'; priority?: number; reviewIntensity?: ReviewIntensity | null }, now: Date) {
     const topic = getTopic(db, topicId);
     if (!topic) throw new LearningError('学习主题不存在', 404);
-    db.update(topics).set(patch).where(eq(topics.id, topicId)).run();
-    // 恢复的主题需要备新学内容
-    if (patch.status === 'active' && topic.status === 'paused') enqueue(db, 'fill_pool', { now: now.toISOString() }, now, { dedupe: true });
+    db.transaction((tx) => {
+      tx.update(topics).set(patch).where(eq(topics.id, topicId)).run();
+      const reviewChanged = patch.reviewIntensity !== undefined && patch.reviewIntensity !== topic.reviewIntensity;
+      if (reviewChanged) {
+        const pointIds = tx.select({ id: knowledgePoints.id }).from(knowledgePoints).where(eq(knowledgePoints.topicId, topicId));
+        tx.update(items).set({ status: 'void' })
+          .where(and(eq(items.status, 'pooled'), inArray(items.knowledgePointId, pointIds))).run();
+      }
+      if (reviewChanged || (patch.status === 'active' && topic.status === 'paused')) {
+        enqueue(tx, 'fill_pool', { now: now.toISOString() }, now, { dedupe: true });
+      }
+    });
     return getTopic(db, topicId)!;
   }
 
@@ -142,6 +151,7 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
 
     const mobile = options.device === 'mobile';
     let points = loadPoints(db);
+    const topicIntensities = new Map(points.map((p) => [p.topicId, p.reviewIntensity]));
     let states = loadStates(db);
     let picked = pickFromPool(now, points, states, mobile, settings).items;
     if (picked.length === 0 && options.fresh) {
@@ -165,6 +175,9 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
     }
     // 生成期间可能在地图里改了学习选择，按此刻的状态创建课堂
     points = loadPoints(db);
+    if (points.some((p) => topicIntensities.has(p.topicId) && topicIntensities.get(p.topicId) !== p.reviewIntensity)) {
+      throw new LearningError('主题的复习强度已更改，请重新开始下一节。', 409);
+    }
     states = loadStates(db);
     const stageOf = (id: string) => (states.get(id) ?? UNLEARNED).stage;
     const edgeIds = new Set(cognitiveEdge(points, states).map((p) => p.id));
@@ -178,7 +191,11 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
     picked = picked.filter((item) => includedIds.has(item.knowledgePointId));
     if (picked.length === 0) return { ...empty, preparing: hasPendingWork() };
     const byId = new Map(points.map((p) => [p.id, p]));
-    const entries = picked.map((item) => ({ itemId: item.id, purpose: purposeOf(item, states.get(item.knowledgePointId) ?? UNLEARNED) }));
+    const entries = picked.map((item) => ({
+      itemId: item.id,
+      purpose: purposeOf(item, states.get(item.knowledgePointId) ?? UNLEARNED),
+      topicReviewIntensity: byId.get(item.knowledgePointId)?.reviewIntensity ?? null,
+    }));
     const firstNew = entries.find((e) => e.purpose === 'new');
     const newTopicId = firstNew ? (byId.get(picked.find((i) => i.id === firstNew.itemId)!.knowledgePointId)?.topicId ?? null) : null;
 
@@ -187,7 +204,7 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
       tx.insert(sessions)
         .values({ id: sessionId, startedAt: now, budgetSeconds: settings.budgetSeconds, reviewIntensity: settings.reviewIntensity, timeZone, newTopicId, device: mobile ? 'mobile' : 'desktop', guidance: options.guidance ?? null })
         .run();
-      entries.forEach((entry, position) => tx.insert(sessionItems).values({ sessionId, itemId: entry.itemId, position, purpose: entry.purpose }).run());
+      entries.forEach((entry, position) => tx.insert(sessionItems).values({ sessionId, ...entry, position }).run());
       markItemsUsed(tx, picked.map((i) => i.id));
     });
     return { ...empty, session: viewSession(sessionId), guided };
@@ -208,7 +225,7 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
     const byId = new Map(points.map((p) => [p.id, p]));
     const purposes = picked.map((item) => purposeOf(item, states.get(item.knowledgePointId) ?? UNLEARNED));
     const count = (purpose: ItemPurpose) => purposes.filter((p) => p === purpose).length;
-    const dueCount = points.filter((p) => !p.excluded && isDue(states.get(p.id) ?? UNLEARNED, now, settings.reviewIntensity)).length;
+    const dueCount = points.filter((p) => !p.excluded && isDue(states.get(p.id) ?? UNLEARNED, now, p.reviewIntensity ?? settings.reviewIntensity)).length;
     const openView = open ? viewSession(open.id) : null;
     return {
       open: openView
@@ -281,11 +298,20 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
       }
       const point = byId.get(row.knowledgePointId);
       const state = states.get(row.knowledgePointId) ?? UNLEARNED;
-      if (!point || point.excluded || reviewCompleted(state, intensity)) {
+      if (!point || point.excluded) {
         removed.push(row.id);
         continue;
       }
-      const available = questionFormsFor(checkStageOf(state.stage), generationSettings.formPrefs, session.device === 'mobile', intensity);
+      const effectiveIntensity = entry.topicReviewIntensity ?? intensity;
+      if (effectiveIntensity === (entry.topicReviewIntensity ?? session.reviewIntensity)) {
+        if (entry.purpose === 'new') previousNewForm = row.questionForm;
+        continue;
+      }
+      if ((effectiveIntensity === 'none' && hasLearned(state.stage)) || reviewCompleted(state, effectiveIntensity)) {
+        removed.push(row.id);
+        continue;
+      }
+      const available = questionFormsFor(checkStageOf(state.stage), generationSettings.formPrefs, session.device === 'mobile', effectiveIntensity);
       const avoid = entry.purpose === 'new' ? previousNewForm : state.lastQuestionForm;
       const questionForm = pickForm(available, avoid);
       if (entry.purpose === 'new') previousNewForm = questionForm;
@@ -398,7 +424,10 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
    */
   async function submitAttempt(input: { sessionId: string; itemId: string; answer: Answer; durationMs?: number }, now: Date) {
     const item = requireSessionItem(input.sessionId, input.itemId);
-    const reviewIntensity = db.select().from(sessions).where(eq(sessions.id, input.sessionId)).get()!.reviewIntensity;
+    const session = db.select().from(sessions).where(eq(sessions.id, input.sessionId)).get()!;
+    const entry = db.select().from(sessionItems)
+      .where(and(eq(sessionItems.sessionId, input.sessionId), eq(sessionItems.itemId, input.itemId))).get()!;
+    const reviewIntensity = entry.topicReviewIntensity ?? session.reviewIntensity;
     const exists = db
       .select({ id: attempts.id })
       .from(attempts)

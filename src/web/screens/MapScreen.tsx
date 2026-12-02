@@ -360,9 +360,11 @@ export function PointPanel({ pointId, map, onChanged, closeTo }: { pointId: stri
             {detail.data.excluded && <span className="pill learning-excluded">不学</span>}
             <span className={`pill ${detail.data.stage === 'unlearned' ? '' : 'accent'}`}>{STAGE_LABEL[detail.data.stage]}</span>
             {detail.data.reviewCompleted && <span className="pill">已完成轻量巩固</span>}
+            {!detail.data.excluded && detail.data.reviewIntensity === 'none' && <span className="pill">不复习</span>}
             {detail.data.nextReviewAt && <span className="muted small">下次复习：{relativeDue(detail.data.nextReviewAt)}</span>}
           </div>
           {detail.data.reviewCompleted && <p className="muted small">低档下不再自动复习，学习记录已保留。切回高档或重新学习后会继续巩固。</p>}
+          {!detail.data.excluded && detail.data.reviewIntensity === 'none' && <p className="muted small">当前不安排自动复习。掌握阶段按实际作答保留，可能长期停留在当前阶段，不会自动变成熟练；可以在主题页调整复习力度。</p>}
           <p style={{ marginTop: 12 }}>{detail.data.summary}</p>
           {point?.prerequisiteIds.length ? (
             <p className="muted small" style={{ marginTop: 8 }}>

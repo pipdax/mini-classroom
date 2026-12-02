@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { illustratorFromConfig, modelFromConfig } from '../ai/gateway';
 import { type AiSettingsPatch, mergeAiSettings, publicAiSettings, readAiSettings, writeAiSettings } from '../ai-settings';
@@ -7,7 +7,7 @@ import { enqueue } from '../jobs/queue';
 import { type UserSettings, readUserSettings, writeUserSettings } from '../settings';
 import { DEFAULT_CONTENT_GUIDANCE, GUIDANCE_MAX_LENGTH, resolveContentGuidance, sameContentGuidance } from '../shared/content-guidance';
 import type { Db } from '../store/db';
-import { items, sessions } from '../store/schema';
+import { items, knowledgePoints, sessions, topics } from '../store/schema';
 import { dayFormatter, timeFormatter } from './views';
 
 export interface PreferencesDeps {
@@ -48,8 +48,13 @@ export function createPreferences({ db, env = process.env }: PreferencesDeps) {
     return db.transaction((tx) => {
       const before = readUserSettings(tx, env);
       const saved = writeUserSettings(tx, patch, now, env);
-      if (before.reviewIntensity !== saved.reviewIntensity || !sameContentGuidance(resolveContentGuidance(before), resolveContentGuidance(saved))) {
+      if (!sameContentGuidance(resolveContentGuidance(before), resolveContentGuidance(saved))) {
         tx.update(items).set({ status: 'void' }).where(and(eq(items.status, 'pooled'), inArray(items.kind, ['lesson', 'review']))).run();
+      } else if (before.reviewIntensity !== saved.reviewIntensity) {
+        const inheritedPoints = tx.select({ id: knowledgePoints.id }).from(knowledgePoints)
+          .innerJoin(topics, eq(knowledgePoints.topicId, topics.id)).where(isNull(topics.reviewIntensity));
+        tx.update(items).set({ status: 'void' })
+          .where(and(eq(items.status, 'pooled'), inArray(items.knowledgePointId, inheritedPoints))).run();
       }
       enqueue(tx, 'fill_pool', { now: now.toISOString() }, now, { dedupe: true });
       return saved;

@@ -3,10 +3,11 @@ import { AiOutputError, type StructuredModel } from '../ai/gateway';
 import { UNLEARNED } from '../domain/memory';
 import { planPool } from '../domain/plan-pool';
 import type { Settings } from '../settings';
+import type { ReviewIntensity } from '../domain/review';
 import { sameContentGuidance } from '../shared/content-guidance';
 import type { Db } from '../store/db';
 import { loadExistingKnowledge, loadPoints, loadPool, loadStates } from '../store/repo';
-import { memoryStates } from '../store/schema';
+import { memoryStates, topics } from '../store/schema';
 import { settleWithLimit } from './concurrency';
 import { contextOf, generateItem, saveGeneratedItem } from './generate-item';
 
@@ -31,9 +32,10 @@ export interface FillPoolDeps {
  */
 export async function fillPool({ db, model, settings, clock, illustrations }: FillPoolDeps, now: Date): Promise<{ generated: number; retryable: unknown }> {
   const generationSettings = settings();
-  const settingsCurrent = () => {
+  const settingsCurrent = (topicIntensity: ReviewIntensity | null | undefined) => {
     const current = settings();
-    return generationSettings.reviewIntensity === current.reviewIntensity && sameContentGuidance(generationSettings.contentGuidance, current.contentGuidance);
+    return (topicIntensity ?? generationSettings.reviewIntensity) === (topicIntensity ?? current.reviewIntensity)
+      && sameContentGuidance(generationSettings.contentGuidance, current.contentGuidance);
   };
   const points = loadPoints(db);
   const states = loadStates(db);
@@ -51,14 +53,16 @@ export async function fillPool({ db, model, settings, clock, illustrations }: Fi
   const known = loadExistingKnowledge(db).map((k) => k.text);
   const results = await settleWithLimit(
     needs.map((need) => async () => {
+      const point = byId.get(need.knowledgePointId)!;
       const canLearn = () => {
         const state = db.select().from(memoryStates).where(eq(memoryStates.knowledgePointId, need.knowledgePointId)).get();
-        return state !== undefined && !state.excluded;
+        const topic = db.select({ reviewIntensity: topics.reviewIntensity }).from(topics).where(eq(topics.id, point.topicId)).get();
+        return state !== undefined && !state.excluded && topic !== undefined && topic.reviewIntensity === point.reviewIntensity;
       };
-      if (!canLearn() || !settingsCurrent()) return;
+      if (!canLearn() || !settingsCurrent(point.reviewIntensity)) return;
       const ctx = contextOf(byId.get(need.knowledgePointId)!, byId, { state: states.get(need.knowledgePointId) ?? UNLEARNED, existingKnowledge: known });
       const generated = await generateItem(model, ctx, need, { illustrations, contentGuidance: generationSettings.contentGuidance });
-      if (!canLearn() || !settingsCurrent()) return;
+      if (!canLearn() || !settingsCurrent(point.reviewIntensity)) return;
       saveGeneratedItem(db, generated, clock());
       return true;
     }),

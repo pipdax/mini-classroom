@@ -65,7 +65,7 @@ export function createKnowledge({ db, settings }: KnowledgeDeps) {
           excluded: own.filter((p) => p.excluded).length,
           learned: own.filter((p) => hasLearned(stageOf(p.id))).length,
           edge: own.filter((p) => edgeIds.has(p.id)).length,
-          due: own.filter((p) => !p.excluded && isDue(states.get(p.id) ?? UNLEARNED, now, intensity)).length,
+          due: own.filter((p) => !p.excluded && isDue(states.get(p.id) ?? UNLEARNED, now, t.reviewIntensity ?? intensity)).length,
           lastStudiedAt: lastStudied.get(t.id) ?? null,
         };
       }),
@@ -73,6 +73,7 @@ export function createKnowledge({ db, settings }: KnowledgeDeps) {
         .sort((a, b) => a.position - b.position)
         .map((p) => {
           const state = states.get(p.id) ?? UNLEARNED;
+          const effectiveIntensity = p.reviewIntensity ?? intensity;
           return {
             id: p.id,
             topicId: p.topicId,
@@ -87,10 +88,10 @@ export function createKnowledge({ db, settings }: KnowledgeDeps) {
             mastery: masteryOf(state),
             decomposed: p.decomposed ?? false,
             origin: p.origin,
-            nextReviewAt: p.excluded ? null : reviewDueAt(state, intensity),
-            reviewCompleted: !p.excluded && reviewCompleted(state, intensity),
+            nextReviewAt: p.excluded ? null : reviewDueAt(state, effectiveIntensity),
+            reviewCompleted: !p.excluded && reviewCompleted(state, effectiveIntensity),
             // 空间视图用：此刻是否到期、此刻还记得的概率（没有复习卡片时为空）
-            due: !p.excluded && isDue(state, now, intensity),
+            due: !p.excluded && isDue(state, now, effectiveIntensity),
             retrievability: state.card ? retrievability(state.card, now) : null,
             domainId: p.domainId,
             domainLocked: p.domainLocked,
@@ -109,9 +110,9 @@ export function createKnowledge({ db, settings }: KnowledgeDeps) {
 
   /** 一个知识点的详情：掌握阶段、全部作答留档（含申诉结果） */
   function pointDetail(pointId: string) {
-    const intensity = settings().reviewIntensity;
     const point = loadPoints(db).find((p) => p.id === pointId);
     if (!point) throw new LearningError('知识点不存在', 404);
+    const intensity = point.reviewIntensity ?? settings().reviewIntensity;
     const state = loadStates(db).get(pointId) ?? UNLEARNED;
     const records = loadRecords(eq(items.knowledgePointId, pointId)).map(toRecord);
     return {
@@ -123,6 +124,7 @@ export function createKnowledge({ db, settings }: KnowledgeDeps) {
       excluded: point.excluded,
       stage: state.stage,
       stageLabel: STAGE_LABEL[state.stage],
+      reviewIntensity: intensity,
       nextReviewAt: point.excluded ? null : reviewDueAt(state, intensity),
       reviewCompleted: !point.excluded && reviewCompleted(state, intensity),
       canRelearn: !point.excluded && hasLearned(state.stage),
@@ -363,10 +365,12 @@ export function createKnowledge({ db, settings }: KnowledgeDeps) {
       lines.push(`## ${topic.title}`, '');
       for (const p of own) {
         const state = states.get(p.id) ?? UNLEARNED;
+        const effectiveIntensity = topic.reviewIntensity ?? intensity;
         lines.push(`### ${p.title}`, '', `- 掌握阶段：${STAGE_LABEL[state.stage]}`, `- 要掌握的内容：${p.summary}`);
         if (p.excluded) lines.push('- 学习选择：不学（可重新加入学习）');
-        const due = reviewDueAt(state, intensity);
-        if (!p.excluded && reviewCompleted(state, intensity)) lines.push('- 复习安排：已完成轻量巩固');
+        const due = reviewDueAt(state, effectiveIntensity);
+        if (!p.excluded && effectiveIntensity === 'none') lines.push('- 复习安排：不复习（保留实际掌握阶段）');
+        if (!p.excluded && reviewCompleted(state, effectiveIntensity)) lines.push('- 复习安排：已完成轻量巩固');
         if (!p.excluded && due) lines.push(`- 下次复习：${due.toISOString().slice(0, 10)}`);
         lines.push('');
         if (input.records) lines.push(...recordLines(p.id));

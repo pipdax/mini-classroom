@@ -1,6 +1,7 @@
 import type { Outcome } from './memory';
 
-export type ReviewIntensity = 'low' | 'high';
+export const REVIEW_INTENSITIES = ['none', 'low', 'high'] as const;
+export type ReviewIntensity = typeof REVIEW_INTENSITIES[number];
 
 /** 本次考查实际使用的课堂规则和作答时间。 */
 export interface ReviewContext {

@@ -5,6 +5,8 @@ import { notificationPermission, requestNotificationPermission, showReminder } f
 import { Section } from '../components/SettingsSection';
 import { type PersonalizationTab, navigate } from '../router';
 import { ContentGuidanceSettings } from './ContentGuidanceSettings';
+import { REVIEW_INTENSITIES } from '../../domain/review';
+import { REVIEW_INTENSITY_DESCRIPTION, REVIEW_INTENSITY_LABEL } from '../labels';
 
 /** 学习偏好和提示词分开展示，切换标签时保留正在编辑的内容。 */
 export function PersonalizationScreen({ tab }: { tab: PersonalizationTab }) {
@@ -110,11 +112,10 @@ function changedSettings(source: UserSettings, patch: Partial<UserSettings>): Pa
 
 type SectionProps = { settings: UserSettings; save: (patch: Partial<UserSettings>, options?: SettingsSaveOptions) => Promise<boolean> };
 
-/** 用两档清楚表达复习次数和作答负担的差异，沿用自动保存。 */
+/** 说明复习力度与掌握阶段的关系，沿用自动保存。 */
 export function ReviewIntensitySettings({ settings, save }: SectionProps) {
   const [applyToCurrentSession, setApplyToCurrentSession] = useState(false);
   const [saving, setSaving] = useState(false);
-  const low = settings.reviewIntensity === 'low';
 
   async function changeIntensity(reviewIntensity: UserSettings['reviewIntensity'], apply = applyToCurrentSession) {
     if (saving) return false;
@@ -133,22 +134,21 @@ export function ReviewIntensitySettings({ settings, save }: SectionProps) {
   }
 
   return (
-    <Section title="复习强度" description="选择复习频率和考查形式。默认改动从下一节生效，正在进行的课堂保持原样。">
+    <Section title="复习强度" description="选择复习频率和考查形式。默认改动从下一节生效，正在进行的课堂保持原样。主题可以单独设置；这里仅影响跟随全局设置的主题。">
       <div className="actions-row">
         <div className="segmented" role="group" aria-label="复习强度">
-          <button type="button" aria-pressed={low} disabled={saving} onClick={() => changeIntensity('low')}>低 · 轻量巩固</button>
-          <button type="button" aria-pressed={!low} disabled={saving} onClick={() => changeIntensity('high')}>高 · 持续巩固</button>
+          {REVIEW_INTENSITIES.map((intensity) => (
+            <button key={intensity} type="button" aria-pressed={settings.reviewIntensity === intensity} disabled={saving} onClick={() => changeIntensity(intensity)}>{REVIEW_INTENSITY_LABEL[intensity]}</button>
+          ))}
         </div>
         <label className="check">
           <input type="checkbox" checked={applyToCurrentSession} disabled={saving} onChange={(event) => changeScope(event.target.checked)} />
           同时修改本次课程
         </label>
       </div>
-      <p className="hint">勾选后立即按所选强度调整本节尚未作答的内容，保留讲解和已作答记录。之后切换档位也会同步；取消勾选只影响后续操作。</p>
+      <p className="hint">勾选后立即按所选强度调整本节跟随全局设置且尚未作答的内容，保留讲解和已作答记录；选择不复习会移除尚未作答的复习与抽查。之后切换档位也会同步；取消勾选只影响后续操作。</p>
       <p className="hint" aria-live="polite">
-        {low
-          ? '首次选择题答对并自评轻松后，不再自动复习。有过困难或仅达到良好的内容，连续两次在不同日期答对且最后一次轻松后，完成轻量巩固。小题和常规复习使用选择题，遇到误解会先重新讲清楚。'
-          : '按掌握情况持续安排间隔复习：轻松内容的间隔逐渐拉长，需要巩固的内容继续确认，结合选择、简答和应用题等形式检验。'}
+        {REVIEW_INTENSITY_DESCRIPTION[settings.reviewIntensity]}
       </p>
     </Section>
   );
@@ -283,9 +283,7 @@ function Forms({ settings, forms, save }: SectionProps & { forms: SettingsView['
   return (
     <Section
       title="形式偏好"
-      description={settings.reviewIntensity === 'low'
-        ? '低档的小题和常规复习使用选择题。讲解偏好照常生效，下面的其他检验形式偏好会保留，切回高档时使用。'
-        : '可以少出不喜欢的形式，或多用某些讲解形式。偏好只为减少烦躁，不承诺提升效果。核心检验形式保证检验的严格度，不能屏蔽。'}
+      description="讲解偏好适用于所有主题。低档和不复习的当场小题使用选择题，其他检验形式偏好仅用于高档主题。核心检验形式不能屏蔽。"
     >
       <div className="settings-field-grid">
         <div className="field">
@@ -321,7 +319,7 @@ function Forms({ settings, forms, save }: SectionProps & { forms: SettingsView['
                 </div>
               </div>
               <label className="check" style={{ padding: 0 }}>
-                <input type="checkbox" checked={blocked.has(f.id)} disabled={f.core || settings.reviewIntensity === 'low'} onChange={(e) => toggleBlocked(f.id, e.target.checked)} />
+                <input type="checkbox" checked={blocked.has(f.id)} disabled={f.core} onChange={(e) => toggleBlocked(f.id, e.target.checked)} />
                 不出
               </label>
             </div>

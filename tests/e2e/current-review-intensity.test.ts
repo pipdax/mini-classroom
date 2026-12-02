@@ -190,4 +190,17 @@ describe('把复习强度应用到本次课程', () => {
       db.close();
     }
   });
+
+  it('升级旧主题与课堂时默认跟随原有设置，已有记录完整保留', () => {
+    const db = new Database(':memory:');
+    try {
+      db.exec("CREATE TABLE topics (id TEXT PRIMARY KEY, title TEXT NOT NULL); CREATE TABLE session_items (session_id TEXT NOT NULL, item_id TEXT NOT NULL, purpose TEXT NOT NULL);");
+      db.exec("INSERT INTO topics VALUES ('t1', '原主题'); INSERT INTO session_items VALUES ('s1', 'i1', 'review');");
+      db.exec(readFileSync(new URL('../../src/store/migrations/0012_topic_review_intensity.sql', import.meta.url), 'utf8'));
+      expect(db.prepare('SELECT * FROM topics').all()).toEqual([{ id: 't1', title: '原主题', review_intensity: null }]);
+      expect(db.prepare('SELECT * FROM session_items').all()).toEqual([{ session_id: 's1', item_id: 'i1', purpose: 'review', topic_review_intensity: null }]);
+    } finally {
+      db.close();
+    }
+  });
 });

@@ -1,4 +1,5 @@
 import { type MemoryState, type Stage, UNLEARNED, hasLearned } from './memory';
+import type { ReviewIntensity } from './review';
 
 /** 组装和认知边缘计算所需的知识点信息 */
 export interface GraphPoint {
@@ -7,6 +8,8 @@ export interface GraphPoint {
   prerequisiteIds: string[];
   /** 所属学习主题；每节的新知识点只来自一个主题 */
   topicId?: string;
+  /** 主题单独设置的复习力度；为空时跟随全局设置。 */
+  reviewIntensity?: ReviewIntensity | null;
   /** 所属主题此刻能否新学：主题暂停、或摸底诊断还没完成时为 false。缺省为 true */
   learnable?: boolean;
   /** 用户选择不学：停止所有学习安排，保留真实掌握阶段。缺省为 false */

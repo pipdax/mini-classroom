@@ -4,6 +4,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { AiSettingsPatchSchema } from '../ai-settings';
 import { UserSettingsSchema } from '../settings';
+import { REVIEW_INTENSITIES } from '../domain/review';
 import { TopicTextSchema } from '../shared/topic-planning';
 import { MAX_TOPIC_REQUEST_BYTES, TopicImagesSchema } from '../shared/topic-images';
 import type { Services } from './services';
@@ -25,8 +26,12 @@ const TopicDraftBody = z.object({ idea: TopicTextSchema, images: TopicImagesSche
 const DraftRevisionBody = z.object({ revision: z.number().int().nonnegative() });
 const TopicMessageBody = DraftRevisionBody.extend({ message: TopicTextSchema, images: TopicImagesSchema.optional() });
 const TopicPatch = z
-  .object({ status: z.enum(['active', 'paused']).optional(), priority: z.number().int().min(1).max(3).optional() })
-  .refine((p) => p.status !== undefined || p.priority !== undefined, '没有要修改的内容');
+  .object({
+    status: z.enum(['active', 'paused']).optional(),
+    priority: z.number().int().min(1).max(3).optional(),
+    reviewIntensity: z.enum(REVIEW_INTENSITIES).nullable().optional(),
+  })
+  .refine((p) => p.status !== undefined || p.priority !== undefined || p.reviewIntensity !== undefined, '没有要修改的内容');
 const PlacementBody = z.object({ background: z.string().trim().max(500, '背景自述不超过 500 字') });
 const PlacementAnswerBody = z.object({ pointId: z.string(), choice: z.number().int().min(-1) });
 const NextSessionBody = z.object({

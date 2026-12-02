@@ -657,19 +657,24 @@ pre, code { font-family: var(--font-code); }
 }
 
 /* ---------- 认知地图：空间视图 ---------- */
-.spatial-bar { display: flex; align-items: flex-start; gap: var(--gap); margin-bottom: 14px; }
-.spatial-topics { display: flex; gap: 10px; flex: 1; min-width: 0; overflow: hidden; }
-.spatial-topics.expanded { flex-wrap: wrap; }
-.spatial-topic { flex: 0 0 auto; max-width: 240px; display: grid; gap: 2px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-inner); background: var(--ground); color: var(--text); text-align: left; cursor: pointer; transition: border-color var(--t-hover) ease; }
+.spatial-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+.spatial-topics { display: flex; gap: 6px; flex: 1; min-width: 0; }
+.spatial-topic { flex: 1 1 0; min-width: 0; max-width: 240px; min-height: 44px; display: grid; gap: 0; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-inner); background: var(--ground); color: var(--text); text-align: left; cursor: pointer; transition: border-color var(--t-hover) ease; }
 .spatial-topic:hover { border-color: var(--control); }
 .spatial-topic[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
 .spatial-topic.paused { opacity: .55; }
-.spatial-topic b { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.spatial-topic span { font-size: var(--fs-small); color: var(--muted); }
+.spatial-topic b { font-size: 12px; line-height: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spatial-topic span { font-size: 11px; line-height: 14px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .spatial-topic em { font-style: normal; color: var(--warning); }
-.spatial-topic.more { align-content: center; border-style: dashed; color: var(--muted); padding: 0 16px; }
+.spatial-topic.more { flex: 0 1 88px; align-content: center; border-style: dashed; color: var(--muted); padding: 6px 8px; text-align: center; }
+.spatial-topic.more:only-child { flex: 1; }
+.starmap-topics-popup { width: 320px; }
+.starmap-topics-popup .dropdown-option[data-checked] { background: var(--surface); }
+.starmap-topic-option { display: grid; gap: 2px; }
+.starmap-topic-option > span { font-size: var(--fs-small); color: var(--muted); }
+.starmap-topic-option em { font-style: normal; color: var(--warning); }
 .spatial-search { position: relative; flex: none; }
-.spatial-search input { width: 240px; height: var(--control-height); padding: 0 40px 0 14px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--ground); color: var(--text); font: inherit; font-size: 13px; }
+.spatial-search input { width: clamp(160px, 22vw, 240px); height: var(--control-height); padding: 0 40px 0 14px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--ground); color: var(--text); font: inherit; font-size: 13px; }
 .spatial-search-submit { position: absolute; top: 2px; right: 3px; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--muted); cursor: pointer; }
 .spatial-search-submit:hover { background: var(--active); color: var(--text); }
 .spatial-search-submit svg { width: 16px; height: 16px; }
@@ -689,7 +694,7 @@ pre, code { font-family: var(--font-code); }
 .spatial-legend .lg-hollow { border: 1.5px solid var(--accent); background: transparent; }
 
 /* 认知星图：独占整个窗口，左上角保留品牌标识、返回首页和下拉菜单，其余空间都给星图 */
-.starmap-page { display: flex; flex-direction: column; gap: 12px; height: 100svh; padding: 10px 16px 16px; background: var(--ground); }
+.starmap-page { display: flex; flex-direction: column; gap: 6px; height: 100svh; padding: 6px 16px 16px; background: var(--ground); }
 .starmap-top { display: flex; align-items: center; gap: 12px; min-height: 40px; min-width: 0; }
 .starmap-nav { display: flex; align-items: center; gap: 2px; flex: none; }
 .starmap-nav .brand { gap: 8px; margin: 0 8px 0 0; padding: 0; font-size: var(--fs-body); white-space: nowrap; }
@@ -708,7 +713,7 @@ pre, code { font-family: var(--font-code); }
   .starmap-page { height: auto; min-height: 100svh; padding: 8px; }
   .starmap-summary { display: none; }
   .starmap-main { flex-direction: column; }
-  .starmap-main .spatial-map { flex: none; height: calc(100svh - 160px); }
+  .starmap-main .spatial-map { flex: none; height: calc(100svh - 116px); }
   .starmap-panel { flex: none; overflow: visible; }
 }
 

@@ -1,5 +1,6 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Autocomplete } from '@base-ui/react/autocomplete';
+import { Menu } from '@base-ui/react/menu';
 import { type CognitiveMap, api } from '../api';
 import { Icon, Mark } from '../components/Icon';
 import { DomainPanel, ExistingPanel, UnassignedPanel } from '../components/DomainPanels';
@@ -18,6 +19,8 @@ export function StarMapScreen({ pointId, knownId, domainId, menu }: { pointId?: 
   const data = map.data;
   const learned = data?.topics.reduce((n, t) => n + t.learned, 0) ?? 0;
   const total = data?.topics.reduce((n, t) => n + t.total, 0) ?? 0;
+  const due = data?.topics.reduce((n, t) => n + t.due, 0) ?? 0;
+  const edge = data?.topics.reduce((n, t) => n + t.edge, 0) ?? 0;
 
   return (
     <div className="starmap-page">
@@ -33,7 +36,9 @@ export function StarMapScreen({ pointId, knownId, domainId, menu }: { pointId?: 
           {menu}
         </div>
         <h1>认知星图</h1>
-        <span className="muted small starmap-summary">{data ? summaryLine(data, learned, total) : '正在读取…'}</span>
+        <span className="muted small starmap-summary" title={data ? summaryLine(data, learned, total) : undefined}>
+          {data ? `已学 ${learned}/${total} · 待复习 ${due} · 可学 ${edge}` : '正在读取…'}
+        </span>
       </header>
       {map.error && <p className="error-text">没能读取认知星图：{map.error}</p>}
       {data && data.topics.length === 0 && <div className="empty">还没有学习主题。回到"今天"添加一个想学的主题。</div>}
@@ -43,18 +48,15 @@ export function StarMapScreen({ pointId, knownId, domainId, menu }: { pointId?: 
 }
 
 /**
- * 上方是主题卡片（一行，超出折叠）和搜索，下方是星图。
+ * 上方是单排双行主题卡片和搜索，更多主题通过浮层选择，下方是星图。
  * 主题卡片只做筛选：选中后该主题的知识点保持原样，其他淡化，视角缩放到该主题。
  */
 function StarMapBody(props: { map: CognitiveMap; pointId?: string; knownId?: string; domainId?: string; onChanged: () => void }) {
   const { map, pointId, knownId, domainId, onChanged } = props;
   const [topic, setTopic] = useState<string | null>(null);
-  const [expanded, setExpanded] = useState(false);
   const [focus, setFocus] = useState<FocusRequest | null>(null);
   const [query, setQuery] = useState('');
   const topics = [...map.topics].sort((a, b) => (b.lastStudiedAt ?? '').localeCompare(a.lastStudiedAt ?? '') || a.createdAt.localeCompare(b.createdAt));
-  const VISIBLE = 5;
-  const shown = expanded ? topics : topics.slice(0, VISIBLE);
   const targets = [
     ...map.domains.map((d) => ({ id: d.id, name: d.name })),
     ...map.points.filter((p) => !p.excluded).map((p) => ({ id: p.id, name: p.title })),
@@ -71,29 +73,7 @@ function StarMapBody(props: { map: CognitiveMap; pointId?: string; knownId?: str
   return (
     <>
       <div className="spatial-bar">
-        <div className={`spatial-topics ${expanded ? 'expanded' : ''}`} role="group" aria-label="按主题筛选">
-          {shown.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              className={`spatial-topic ${t.status === 'paused' ? 'paused' : ''}`}
-              aria-pressed={topic === t.id}
-              onClick={() => setTopic(topic === t.id ? null : t.id)}
-            >
-              <b title={t.title}>{t.title}</b>
-              <span>
-                已学 {t.learned}/{t.total - t.excluded}
-                {t.due > 0 && <em> · {t.due} 个到期</em>}
-                {t.status === 'paused' && ' · 已暂停'}
-              </span>
-            </button>
-          ))}
-          {topics.length > VISIBLE && (
-            <button type="button" className="spatial-topic more" onClick={() => setExpanded(!expanded)}>
-              {expanded ? '收起' : `+${topics.length - VISIBLE}`}
-            </button>
-          )}
-        </div>
+        <StarMapTopics topics={topics} selected={topic} onSelect={setTopic} />
         <form
           className="spatial-search"
           onSubmit={(e) => {
@@ -140,6 +120,104 @@ function StarMapBody(props: { map: CognitiveMap; pointId?: string; knownId?: str
           </aside>
         )}
       </div>
+    </>
+  );
+}
+
+/** 根据可用宽度保留单排主题入口，更多主题浮层不会挤压星图。 */
+function StarMapTopics({ topics, selected, onSelect }: {
+  topics: CognitiveMap['topics'];
+  selected: string | null;
+  onSelect: (id: string | null) => void;
+}) {
+  const rowRef = useRef<HTMLDivElement>(null);
+  const [visibleCount, setVisibleCount] = useState(5);
+
+  useEffect(() => {
+    const row = rowRef.current;
+    if (!row) return;
+    const update = () => {
+      // 卡片至少预留 140px，间隔为 6px；需要更多入口时另留 88px。
+      const cardWidth = 140;
+      const gap = 6;
+      const menuWidth = 88;
+      const capacity = Math.min(5, Math.floor((row.clientWidth + gap) / (cardWidth + gap)));
+      if (capacity >= topics.length) setVisibleCount(topics.length);
+      else setVisibleCount(Math.max(0, Math.min(5, Math.floor((row.clientWidth - menuWidth) / (cardWidth + gap)))));
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [topics.length]);
+
+  const shown = topics.slice(0, visibleCount);
+  const selectedTopic = topics.find((topic) => topic.id === selected);
+  if (selectedTopic && shown.length > 0 && !shown.some((topic) => topic.id === selected)) {
+    shown[shown.length - 1] = selectedTopic;
+  }
+  const hiddenCount = topics.length - shown.length;
+  let moreTitle = '更多主题';
+  let moreDescription = `另有 ${hiddenCount} 个`;
+  if (shown.length === 0) {
+    moreTitle = selectedTopic?.title ?? '全部主题';
+    moreDescription = selectedTopic ? '切换主题' : `${topics.length} 个主题`;
+  }
+
+  return (
+    <div ref={rowRef} className="spatial-topics" role="group" aria-label="按主题筛选">
+      {shown.map((topic) => (
+        <button
+          key={topic.id}
+          type="button"
+          className={`spatial-topic ${topic.status === 'paused' ? 'paused' : ''}`}
+          aria-pressed={selected === topic.id}
+          onClick={() => onSelect(selected === topic.id ? null : topic.id)}
+        >
+          <StarMapTopicLabel topic={topic} />
+        </button>
+      ))}
+      {hiddenCount > 0 && (
+        <Menu.Root modal={false}>
+          <Menu.Trigger className="spatial-topic more" aria-label="更多主题" title={shown.length === 0 ? selectedTopic?.title : undefined}>
+            <b>{moreTitle}</b>
+            <span>{moreDescription}</span>
+          </Menu.Trigger>
+          <Menu.Portal>
+            <Menu.Positioner className="dropdown-positioner" align="start" sideOffset={6} collisionPadding={8}>
+              <Menu.Popup className="dropdown-popup starmap-topics-popup" aria-label="选择筛选主题">
+                <div className="dropdown-list">
+                  <Menu.Item className="dropdown-option" onClick={() => onSelect(null)}>
+                    <span className="dropdown-check">{selected === null && <Icon name="check" />}</span>
+                    全部主题
+                  </Menu.Item>
+                  {topics.map((topic) => (
+                    <Menu.CheckboxItem key={topic.id} className="dropdown-option" label={topic.title} checked={selected === topic.id} onCheckedChange={(checked) => onSelect(checked ? topic.id : null)} closeOnClick>
+                      <span className="dropdown-check"><Menu.CheckboxItemIndicator><Icon name="check" /></Menu.CheckboxItemIndicator></span>
+                      <span className="starmap-topic-option"><StarMapTopicLabel topic={topic} /></span>
+                    </Menu.CheckboxItem>
+                  ))}
+                </div>
+              </Menu.Popup>
+            </Menu.Positioner>
+          </Menu.Portal>
+        </Menu.Root>
+      )}
+    </div>
+  );
+}
+
+/** 主题名称和学习进度分两行展示，卡片与更多主题列表保持相同信息。 */
+function StarMapTopicLabel({ topic }: { topic: CognitiveMap['topics'][number] }) {
+  const progress = `已学 ${topic.learned}/${topic.total - topic.excluded}${topic.due > 0 ? ` · ${topic.due} 个到期` : ''}${topic.status === 'paused' ? ' · 已暂停' : ''}`;
+  return (
+    <>
+      <b title={topic.title}>{topic.title}</b>
+      <span title={progress}>
+        已学 {topic.learned}/{topic.total - topic.excluded}
+        {topic.due > 0 && <em> · {topic.due} 个到期</em>}
+        {topic.status === 'paused' && ' · 已暂停'}
+      </span>
     </>
   );
 }

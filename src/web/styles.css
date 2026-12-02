@@ -442,11 +442,12 @@ pre, code { font-family: var(--font-code); }
 .record { padding: 20px 0; border-top: 1px solid var(--rule); }
 .record:first-child { border-top: 0; padding-top: 0; }
 /* 回看页每条记录外包了一层（标出所属知识点），记录之间照样有分隔 */
-.day-records > div + div > .record { border-top: 1px solid var(--rule); padding-top: 20px; }
+.day-records > div + div > .record { border-top: 1px solid var(--control); padding-top: 28px; }
 .record-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--muted); margin-bottom: 10px; }
 .record-head strong { color: var(--text); font-weight: 600; }
-.history-sessions { display: grid; gap: 32px; }
+.history-sessions { display: grid; gap: 40px; }
 .history-session { min-width: 0; }
+.history-session + .history-session { border-top: 3px solid var(--faint); padding-top: 32px; }
 .history-session-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding-bottom: 16px; margin-bottom: 20px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
 .history-session-heading h2 { font-size: 18px; font-weight: 600; margin-bottom: 6px; }
 .history-session-heading .actions-row { margin-top: 0; }

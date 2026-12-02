@@ -19,7 +19,7 @@ const session: HistorySession = {
 
 describe('完整课程回看界面', () => {
   it('未完成课程保留原讲解、分步、预测和题目，未作答不伪装成批改结果', () => {
-    const html = renderToStaticMarkup(createElement(HistorySessionView, { session, number: 1, allTopics: true }));
+    const html = renderToStaticMarkup(createElement(HistorySessionView, { session, number: 1, allTopics: true, onDeleted: () => {} }));
     for (const text of ['课程 1', '未完成', '未作答', 'Python · 列表推导式', '保留下来的原始讲解', '先筛选元素', '再转换结果', '先预测执行结果', '会生成一个新列表。', '说明这个写法的用途']) {
       expect(html).toContain(text);
     }
@@ -27,11 +27,13 @@ describe('完整课程回看界面', () => {
     expect(html).not.toContain('我的作答');
     expect(html).not.toContain('参考答案');
     expect(html).not.toContain('答错');
+    expect(html).toContain('aria-label="删除历史课程内容：列表推导式"');
+    expect(html).not.toContain('重新生成');
   });
 
   it('提前结束的课程仍显示未作答内容，但不提供继续作答入口', () => {
     const html = renderToStaticMarkup(createElement(HistorySessionView, {
-      session: { ...session, finishedAt: '2026-10-20T10:00:00Z' }, number: 2, allTopics: false,
+      session: { ...session, finishedAt: '2026-10-20T10:00:00Z' }, number: 2, allTopics: false, onDeleted: () => {},
     }));
     expect(html).toContain('课程 2');
     expect(html).toContain('已结束');
@@ -48,11 +50,12 @@ describe('完整课程回看界面', () => {
       answer: { choice: MCQ.answerIndex }, correct: true, errorType: null, feedback: '回答符合题意', selfRating: 'good',
       appeal: { reason: '请核对', outcome: 'accepted', feedback: '已核实原回答正确', at: '2026-10-20T09:06:00Z' }, voided: false,
     } }] };
-    const html = renderToStaticMarkup(createElement(HistorySessionView, { session: answered, number: 1, allTopics: true }));
+    const html = renderToStaticMarkup(createElement(HistorySessionView, { session: answered, number: 1, allTopics: true, onDeleted: () => {} }));
     expect(html).toContain('答对 · 自评良好');
     expect(html).toContain('回答符合题意');
     expect(html).toContain('申诉成立，改判答对');
     expect(html).toContain('已核实原回答正确');
     expect(html).not.toContain('未作答');
+    expect(html).toContain('aria-label="删除历史课程内容：列表推导式"');
   });
 });

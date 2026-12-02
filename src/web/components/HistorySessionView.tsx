@@ -1,7 +1,7 @@
 import type { HistoryItem, HistorySession } from '../api';
 import { formatTime } from '../labels';
-import { RichMarkdown } from '../RichMarkdown';
 import { routeHash } from '../router';
+import { HistoryDeleteButton } from './HistoryDeleteButton';
 import { AnswerArea, QuestionStem, initialDraft } from './Questions';
 import { RecordView, ReviewExplanation } from './RecordView';
 
@@ -12,7 +12,9 @@ export function historyTargetId(sessionId: string, itemId?: string): string {
 }
 
 /** 按原顺序回看一节完整课程，明确区分已作答和未作答内容。 */
-export function HistorySessionView({ session, number, allTopics }: { session: HistorySession; number: number; allTopics: boolean }) {
+export function HistorySessionView({ session, number, allTopics, onDeleted }: {
+  session: HistorySession; number: number; allTopics: boolean; onDeleted: () => void | Promise<void>;
+}) {
   return (
     <section className="history-session" aria-labelledby={historyTargetId(session.id)}>
       <header className="history-session-heading">
@@ -28,7 +30,7 @@ export function HistorySessionView({ session, number, allTopics }: { session: Hi
       <div className="day-records">
         {session.items.map(item => (
           <div key={item.id} id={historyTargetId(session.id, item.id)} className="history-scroll-target" tabIndex={-1} data-point-id={item.point.id}>
-            <HistoryItemView item={item} label={allTopics ? `${item.topicTitle} · ${item.point.title}` : item.point.title} />
+            <HistoryItemView sessionId={session.id} item={item} label={allTopics ? `${item.topicTitle} · ${item.point.title}` : item.point.title} onDeleted={onDeleted} />
           </div>
         ))}
       </div>
@@ -37,12 +39,18 @@ export function HistorySessionView({ session, number, allTopics }: { session: Hi
   );
 }
 
-function HistoryItemView({ item, label }: { item: HistoryItem; label: string }) {
-  if (item.record) return <RecordView record={item.record} label={label} explanationOpen predict={item.predict} />;
+function HistoryItemView({ sessionId, item, label, onDeleted }: {
+  sessionId: string; item: HistoryItem; label: string; onDeleted: () => void | Promise<void>;
+}) {
+  const actions = <HistoryDeleteButton sessionId={sessionId} item={item} onDeleted={onDeleted} />;
+  if (item.record) return <RecordView record={item.record} label={label} explanationOpen predict={item.predict} actions={actions} />;
   const question = item.question;
   return (
     <article className="record">
-      <div className="record-head"><strong>{label}</strong><span>{item.formLabel}</span><span className="pill">未作答</span></div>
+      <div className="record-header">
+        <div className="record-head"><strong>{label}</strong><span>{item.formLabel}</span><span className="pill">未作答</span></div>
+        {actions}
+      </div>
       <ReviewExplanation explanation={item.explanation} steps={item.steps} predict={item.predict} open />
       {question && <div className="question">
         <QuestionStem question={question} />

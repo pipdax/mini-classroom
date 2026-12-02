@@ -144,7 +144,7 @@ describe('旧版数据库导入', () => {
     for (const { table, rows } of expected) expect(upgraded.$client.prepare(`SELECT * FROM ${table}`).all()).toMatchObject(rows);
     expect(upgraded.$client.prepare('SELECT * FROM items').all()).toMatchObject([lesson]);
     expect(upgraded.$client.prepare('SELECT * FROM attempts').all()).toMatchObject([answer]);
-    expect(upgraded.select().from(schema.sessionItems).all()).toEqual([{ sessionId: 'session', itemId: 'lesson', position: 0, purpose: 'new', topicReviewIntensity: null }]);
+    expect(upgraded.select().from(schema.sessionItems).all()).toEqual([{ sessionId: 'session', itemId: 'lesson', position: 0, purpose: 'new', topicReviewIntensity: null, hiddenFromHistory: false }]);
     expect(upgraded.$client.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'connections'").get()).toBeUndefined();
     expect(upgraded.$client.pragma('foreign_key_check')).toEqual([]);
     const after = learningRows(upgraded);

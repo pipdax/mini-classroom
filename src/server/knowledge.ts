@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { type SQL, and, asc, desc, eq, gte, inArray, isNull, lt, max, or } from 'drizzle-orm';
+import { type SQL, and, asc, desc, eq, gte, inArray, isNull, lt, max, notExists, or } from 'drizzle-orm';
 import { chunksOf } from '../domain/chunks';
 import { masteryOf } from '../domain/mastery';
 import { cognitiveEdge } from '../domain/edge';
@@ -222,7 +222,10 @@ export function createKnowledge({ db, settings }: KnowledgeDeps) {
     // 先按 UTC 前后各放宽 14 小时（覆盖所有时区）粗筛，再按用户时区精确判断是不是这一天
     const { from, to } = dayRange(input.day);
     const range = and(gte(attempts.createdAt, from), lt(attempts.createdAt, to));
-    const rows = loadRecords(input.topicId ? and(range, eq(knowledgePoints.topicId, input.topicId)) : range).filter(
+    const visible = notExists(db.select({ itemId: sessionItems.itemId }).from(sessionItems).where(and(
+      eq(sessionItems.sessionId, attempts.sessionId), eq(sessionItems.itemId, attempts.itemId), eq(sessionItems.hiddenFromHistory, true),
+    )));
+    const rows = loadRecords(and(range, visible, input.topicId ? eq(knowledgePoints.topicId, input.topicId) : undefined)).filter(
       (row) => dayOf(row.attempt.createdAt) === input.day,
     );
     const states = loadStates(db);
@@ -238,7 +241,7 @@ export function createKnowledge({ db, settings }: KnowledgeDeps) {
       .innerJoin(knowledgePoints, eq(items.knowledgePointId, knowledgePoints.id))
       .innerJoin(topics, eq(knowledgePoints.topicId, topics.id))
       .leftJoin(attempts, and(eq(attempts.sessionId, sessionItems.sessionId), eq(attempts.itemId, sessionItems.itemId)))
-      .where(and(inArray(sessionItems.sessionId, sessionIds), input.topicId ? eq(knowledgePoints.topicId, input.topicId) : undefined))
+      .where(and(inArray(sessionItems.sessionId, sessionIds), eq(sessionItems.hiddenFromHistory, false), input.topicId ? eq(knowledgePoints.topicId, input.topicId) : undefined))
       .orderBy(asc(sessionItems.position)).all();
     const contents = new Map<string, typeof contentRows>();
     for (const row of contentRows) {
@@ -269,6 +272,17 @@ export function createKnowledge({ db, settings }: KnowledgeDeps) {
         record: toRecord(row),
       })),
     };
+  }
+
+  /** 默认只移除历史展示；明确勾选后才删除这项内容所属的知识点。 */
+  function deleteHistoryItem(input: { sessionId: string; itemId: string; deleteKnowledgePoint: boolean }, now: Date) {
+    const match = and(eq(sessionItems.sessionId, input.sessionId), eq(sessionItems.itemId, input.itemId));
+    const content = db.select({ pointId: items.knowledgePointId }).from(sessionItems)
+      .innerJoin(items, eq(sessionItems.itemId, items.id)).where(match).get();
+    if (!content) throw new LearningError('这条历史课程内容不存在或已移除', 404);
+    if (input.deleteKnowledgePoint) return deletePoint(content.pointId, now);
+    db.update(sessionItems).set({ hiddenFromHistory: true }).where(match).run();
+    return { ok: true };
   }
 
   /**
@@ -407,11 +421,12 @@ export function createKnowledge({ db, settings }: KnowledgeDeps) {
   function sessionDates(topicId?: string, range?: { from: Date; to: Date }) {
     return db.select({ sessionId: sessions.id, startedAt: sessions.startedAt, answeredAt: attempts.createdAt, knowledgePointId: items.knowledgePointId })
       .from(sessions)
-      .leftJoin(sessionItems, eq(sessionItems.sessionId, sessions.id))
+      .innerJoin(sessionItems, eq(sessionItems.sessionId, sessions.id))
       .leftJoin(items, eq(sessionItems.itemId, items.id))
       .leftJoin(knowledgePoints, eq(items.knowledgePointId, knowledgePoints.id))
       .leftJoin(attempts, and(eq(attempts.sessionId, sessions.id), eq(attempts.itemId, items.id)))
       .where(and(
+        eq(sessionItems.hiddenFromHistory, false),
         topicId ? eq(knowledgePoints.topicId, topicId) : undefined,
         range ? or(
           and(gte(sessions.startedAt, range.from), lt(sessions.startedAt, range.to)),
@@ -454,6 +469,7 @@ export function createKnowledge({ db, settings }: KnowledgeDeps) {
     deletePoint,
     reviewDays,
     dayReview,
+    deleteHistoryItem,
     relearnPoints,
     addExistingKnowledge,
     removeExistingKnowledge,

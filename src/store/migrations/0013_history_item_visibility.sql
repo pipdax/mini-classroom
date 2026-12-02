@@ -1,0 +1,1 @@
+ALTER TABLE `session_items` ADD `hidden_from_history` integer DEFAULT false NOT NULL;

@@ -75,7 +75,7 @@ describe('历史课程导航', () => {
 
     const capsuleTargets = [...navigation.matchAll(/class="history-point-capsule" aria-controls="([^"]+)"[^>]*>三层 Web 架构<\/button>/g)].map(match => match[1]);
     for (const [index, session] of sessions.slice(0, 2).entries()) {
-      const content = renderToStaticMarkup(createElement(HistorySessionView, { session, number: index + 1, allTopics: true }));
+      const content = renderToStaticMarkup(createElement(HistorySessionView, { session, number: index + 1, allTopics: true, onDeleted: () => {} }));
       const firstContentId = content.match(/<div id="([^"]+)" class="history-scroll-target"/g)![0];
       expect(firstContentId).toContain(`id="${capsuleTargets[index]}"`);
     }

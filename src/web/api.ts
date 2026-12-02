@@ -131,6 +131,8 @@ export const api = {
   reviewDays: (topicId?: string) => request<{ days: ReviewDay[] }>('GET', `/api/review-days?${query({ timeZone, topicId })}`),
   dayReview: (day: string, topicId?: string) =>
     request<DayReview>('GET', `/api/review-days/${day}?${query({ timeZone, topicId })}`),
+  deleteHistoryItem: (sessionId: string, itemId: string, deleteKnowledgePoint: boolean) =>
+    request<{ ok: boolean }>('DELETE', `/api/history/sessions/${encodeURIComponent(sessionId)}/items/${encodeURIComponent(itemId)}`, { deleteKnowledgePoint }),
   relearn: (knowledgePointIds: string[]) => request<{ relearned: string[] }>('POST', '/api/relearn', { knowledgePointIds }),
   addExistingKnowledge: (text: string) => request<{ id: string; text: string }>('POST', '/api/existing-knowledge', { text }),
   removeExistingKnowledge: (id: string) => request<{ ok: boolean }>('DELETE', `/api/existing-knowledge/${id}`),

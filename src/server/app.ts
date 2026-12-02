@@ -71,6 +71,7 @@ const AcceptBody = z.object({
 const RevisitBody = z.object({ resumeTopicIds: z.array(z.string()) });
 const RelearnBody = z.object({ knowledgePointIds: z.array(z.string()).min(1, '请选择要重新学习的知识点') });
 const LearningChoiceBody = z.object({ excluded: z.boolean() });
+const DeleteHistoryItemBody = z.object({ deleteKnowledgePoint: z.boolean().default(false) }).strict();
 const ExistingBody = z.object({ text: z.string().trim().min(1, '请输入已有知识').max(100, '已有知识不超过 100 字') });
 const DomainName = z.string().trim().min(1, '请输入领域名称').max(30, '领域名称不超过 30 字');
 const DomainBody = z.object({ name: DomainName, parentId: z.string().nullable() });
@@ -229,6 +230,9 @@ export function createApp({ services, clock, frontendUrl, webRoot }: AppDeps) {
   app.get('/api/review-days/:day', (c) =>
     c.json(knowledge.dayReview({ day: DayParam.parse(c.req.param('day')), ...ReviewQuery.parse(c.req.query()) })),
   );
+  app.delete('/api/history/sessions/:id/items/:itemId', async (c) => c.json(knowledge.deleteHistoryItem({
+    sessionId: c.req.param('id'), itemId: c.req.param('itemId'), ...await body(c, DeleteHistoryItemBody),
+  }, clock())));
   app.post('/api/relearn', async (c) => c.json(knowledge.relearnPoints((await body(c, RelearnBody)).knowledgePointIds, clock())));
   app.post('/api/existing-knowledge', async (c) => c.json(knowledge.addExistingKnowledge((await body(c, ExistingBody)).text, clock()), 201));
   app.delete('/api/existing-knowledge/:id', (c) => c.json(knowledge.removeExistingKnowledge(c.req.param('id'))));

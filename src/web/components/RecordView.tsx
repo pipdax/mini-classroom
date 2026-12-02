@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { LearningRecord } from '../api';
 import type { Predict } from '../../shared/content';
 import { ERROR_LABEL, RATING_LABEL, formatTime } from '../labels';
@@ -29,7 +30,9 @@ function verdictOf(record: LearningRecord): { text: string; tone: 'pos' | 'neg' 
 }
 
 /** 一次作答的完整留档：讲解（可折叠）、题目与正确答案、自己的作答、批改、申诉结果 */
-export function RecordView({ record, label, explanationOpen, predict }: { record: LearningRecord; label: string; explanationOpen: boolean; predict?: Predict | null }) {
+export function RecordView({ record, label, explanationOpen, predict, actions }: {
+  record: LearningRecord; label: string; explanationOpen: boolean; predict?: Predict | null; actions?: ReactNode;
+}) {
   const verdict = verdictOf(record);
   const answer = record.answer;
   const question = record.question;
@@ -38,11 +41,14 @@ export function RecordView({ record, label, explanationOpen, predict }: { record
 
   return (
     <article className="record">
-      <div className="record-head">
-        <strong>{label}</strong>
-        <span>{formatTime(record.at)}</span>
-        <span>{record.formLabel}</span>
-        <span className={`pill ${verdict.tone}`}>{verdict.text}</span>
+      <div className="record-header">
+        <div className="record-head">
+          <strong>{label}</strong>
+          <span>{formatTime(record.at)}</span>
+          <span>{record.formLabel}</span>
+          <span className={`pill ${verdict.tone}`}>{verdict.text}</span>
+        </div>
+        {actions}
       </div>
 
       <ReviewExplanation explanation={record.explanation} steps={record.steps} predict={predict} open={explanationOpen} />

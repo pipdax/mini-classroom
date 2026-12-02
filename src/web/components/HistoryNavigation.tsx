@@ -13,6 +13,8 @@ export function HistoryNavigation({ sessions, pointCount, children }: {
   const bodyId = useId();
   const [expanded, setExpanded] = useState(false);
   const [current, setCurrent] = useState<{ sessionId?: string; itemId?: string }>({ sessionId: sessions[0]?.id });
+  const currentSession = sessions.find(session => session.id === current.sessionId) ?? sessions[0];
+  const currentItem = currentSession?.items.find(item => item.id === current.itemId);
 
   function showContent(sessionId: string, itemId?: string) {
     setCurrent({ sessionId, itemId });
@@ -45,17 +47,17 @@ export function HistoryNavigation({ sessions, pointCount, children }: {
                   // 一节中同一知识点只列一次，定位到它第一次出现的位置。
                   if (!points.has(item.point.id)) points.set(item.point.id, item);
                 }
-                const selected = current.sessionId === session.id;
+                const selected = currentSession?.id === session.id;
                 return (
                   <div key={session.id} className="history-course-group" data-current={selected}>
                     <button type="button" className="history-course-link" aria-controls={historyTargetId(session.id)}
-                      aria-current={selected && !current.itemId ? 'location' : undefined} onClick={() => showContent(session.id)}>
+                      aria-current={selected && !currentItem ? 'location' : undefined} onClick={() => showContent(session.id)}>
                       课程{index + 1}
                     </button>
                     {points.size > 0 && <div className="history-course-points">
                       {[...points.values()].map(item => (
                         <button key={item.point.id} type="button" className="history-point-capsule" aria-controls={historyTargetId(session.id, item.id)}
-                          aria-current={selected && current.itemId === item.id ? 'location' : undefined} onClick={() => showContent(session.id, item.id)}>
+                          aria-current={selected && currentItem?.id === item.id ? 'location' : undefined} onClick={() => showContent(session.id, item.id)}>
                           {item.point.title}
                         </button>
                       ))}

@@ -150,6 +150,8 @@ export const sessionItems = sqliteTable(
     sessionId: text('session_id').notNull().references(() => sessions.id),
     itemId: text('item_id').notNull().references(() => items.id),
     position: integer('position').notNull(),
+    // 只移除这次历史展示，不改变正式课堂、作答记录和知识点进度。
+    hiddenFromHistory: integer('hidden_from_history', { mode: 'boolean' }).notNull().default(false),
     // 开始本节时的主题设置；为空时使用本节的全局力度
     topicReviewIntensity: text('topic_review_intensity', { enum: REVIEW_INTENSITIES }),
     // 这一项在本节中的用途，组装时确定：新学、重讲、对比讲解、复习、抽查

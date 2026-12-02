@@ -33,6 +33,7 @@ export function DayReviewPage({ day, topicId }: { day: string; topicId?: string 
   const points = data ? [...new Map(data.sessions.flatMap(session => session.items).map(item => [item.point.id, item.point])).values()] : [];
   const learned = points.filter((p) => LEARNED.has(p.stage));
   const allTopics = data?.topic === null;
+  const activeAskPoint = points.find(point => point.id === askPointId) ?? points[0];
 
   async function relearn() {
     if (!window.confirm('重新学习会把这些知识点退回"理解"阶段：下一节微课堂换一种讲法重讲，答对后复习安排从头开始。确定吗？')) return;
@@ -56,7 +57,7 @@ export function DayReviewPage({ day, topicId }: { day: string; topicId?: string 
           {data && <p className="muted small">展示当天开始或作答过的课程，按原顺序保留完整内容。</p>}
         </div>
       </div>
-      {review.error && <p className="error-text">{review.error}</p>}
+      {review.error && <p className="error-text" role="alert">{review.error} <button type="button" className="card-link" onClick={review.reload}>重新加载</button></p>}
       {data && data.sessions.length === 0 && <div className="empty">这一天没有课程记录。</div>}
       {data && data.sessions.length > 0 && (
         <div className="grid top history-review-grid">
@@ -69,7 +70,7 @@ export function DayReviewPage({ day, topicId }: { day: string; topicId?: string 
             }}
           />
           <div className="span-8 history-sessions">
-            {data.sessions.map((session, index) => <HistorySessionView key={session.id} session={session} number={index + 1} allTopics={allTopics} />)}
+            {data.sessions.map((session, index) => <HistorySessionView key={session.id} session={session} number={index + 1} allTopics={allTopics} onDeleted={review.reload} />)}
           </div>
           <aside className="span-4 rail history-review-sidebar">
             <HistoryNavigation key={`${day}:${topicId ?? ''}`} sessions={data.sessions} pointCount={points.length}>
@@ -95,11 +96,11 @@ export function DayReviewPage({ day, topicId }: { day: string; topicId?: string 
               {message && <p className="notice ok" style={{ marginTop: 12 }}>{message}</p>}
               {error && <p className="error-text" style={{ marginTop: 12 }}>{error}</p>}
             </HistoryNavigation>
-            {points.length > 0 && (
+            {activeAskPoint && (
               <AskPanel
                 ref={askRef}
-                scope={{ pointId: askPointId ?? points[0]!.id }}
-                contextTitle={points.find((p) => p.id === (askPointId ?? points[0]!.id))?.title ?? ''}
+                scope={{ pointId: activeAskPoint.id }}
+                contextTitle={activeAskPoint.title}
               />
             )}
           </aside>

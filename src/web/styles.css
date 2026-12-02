@@ -435,11 +435,11 @@ pre, code { font-family: var(--font-code); }
 .preview-note .pn-title { font-weight: 600; }
 .time-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 
-/* ---------- 历史课程：内容细分隔，整节课程粗分隔 ---------- */
+/* ---------- 历史课程：内容双线分隔，整节课程粗线分隔 ---------- */
 .record { padding: 20px 0; border-top: 1px solid var(--rule); }
 .record:first-child { border-top: 0; padding-top: 0; }
 /* 回看页每条记录外包了一层（标出所属知识点），记录之间照样有分隔 */
-.day-records > div + div > .record { border-top: 1px solid var(--control); padding-top: 28px; }
+.day-records > div + div > .record { border-top: 3px double var(--control); padding-top: 28px; }
 .record-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--muted); margin-bottom: 10px; }
 .record-head strong { color: var(--text); font-weight: 600; }
 .history-sessions { display: grid; gap: 40px; }

@@ -1,8 +1,9 @@
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { app, BrowserWindow, dialog, Menu, session, shell, type MenuItemConstructorOptions } from 'electron';
+import { app, BrowserWindow, dialog, Menu, net, session, shell, type MenuItemConstructorOptions } from 'electron';
 import { type Runtime, startRuntime } from '../server/runtime';
 import { canImportDatabase, importDatabase } from './data';
+import { createUpdateChecker, UPDATE_CHECK_INTERVAL } from './updates';
 
 app.setName('微课堂');
 // 支持隔离的验证目录，烟测和开发不会读取用户实际的学习记录。
@@ -16,6 +17,7 @@ let runtime: Runtime | undefined;
 let mainWindow: BrowserWindow | undefined;
 let quitting = false;
 let importing = false;
+let updateChecker: ReturnType<typeof createUpdateChecker> | undefined;
 
 const resourceRoot = app.getAppPath();
 const migrationsFolder = join(resourceRoot, 'migrations');
@@ -174,7 +176,11 @@ function createMenu(): void {
   });
   template.push({ role: 'editMenu', label: '编辑' });
   template.push({ label: '视图', submenu: [{ role: 'reload', label: '重新加载' }, { type: 'separator' }, { role: 'resetZoom', label: '实际大小' }, { role: 'zoomIn', label: '放大' }, { role: 'zoomOut', label: '缩小' }, { role: 'togglefullscreen', label: '切换全屏' }] });
-  template.push({ label: '帮助', submenu: [{ label: '打开日志文件夹', click: () => { void shell.openPath(app.getPath('logs')).catch(reportError); } }, { role: 'about', label: '关于微课堂' }] });
+  template.push({ label: '帮助', submenu: [
+    { label: '检查更新…', click: () => { void updateChecker?.check(true); } },
+    { label: '打开日志文件夹', click: () => { void shell.openPath(app.getPath('logs')).catch(reportError); } },
+    { role: 'about', label: '关于微课堂' },
+  ] });
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
@@ -216,8 +222,25 @@ if (!app.requestSingleInstanceLock()) {
     await launchRuntime();
     session.defaultSession.setPermissionCheckHandler((_contents, permission, origin) => permission === 'notifications' && isAppUrl(origin));
     session.defaultSession.setPermissionRequestHandler((contents, permission, callback) => callback(permission === 'notifications' && isAppUrl(contents.getURL())));
+    updateChecker = createUpdateChecker({
+      currentVersion: app.getVersion(), platform: process.platform, arch: process.arch,
+      statePath: join(app.getPath('userData'), 'update-state.json'),
+      request: (url, options) => net.fetch(url, options),
+      isAvailable: () => !quitting && !importing && BrowserWindow.getAllWindows().length > 0,
+      showMessage: async (options) => {
+        const window = mainWindow ?? BrowserWindow.getAllWindows()[0];
+        if (!window || quitting || importing) return 1;
+        return (await dialog.showMessageBox(window, options)).response;
+      },
+      openExternal: (url) => shell.openExternal(url),
+      reportError,
+    });
     createMenu();
     await createWindow();
+    if (app.isPackaged && !app.commandLine.hasSwitch('disable-update-check')) {
+      void updateChecker.check();
+      setInterval(() => { void updateChecker?.check(); }, UPDATE_CHECK_INTERVAL).unref();
+    }
   }).catch((error) => {
     reportError(error);
     dialog.showErrorBox('微课堂无法启动', '请检查是否有足够的磁盘空间以及数据目录的读写权限。详细原因已记录在应用日志中。');

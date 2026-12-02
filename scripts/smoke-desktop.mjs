@@ -21,7 +21,7 @@ let application;
 async function launch() {
   const instance = await electron.launch({
     executablePath,
-    args: [`--user-data-dir=${userData}`],
+    args: [`--user-data-dir=${userData}`, '--disable-update-check'],
     env: electronEnv,
     timeout: 30000,
   });

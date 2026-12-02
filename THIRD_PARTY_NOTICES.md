@@ -45,3 +45,25 @@ gpt-with-taste 的当前上游许可证另列 `Copyright (c) 2026 X-T-E-R (adapt
 2026-10-23 的安装包清单包含 MIT、Apache-2.0、ISC、BSD，以及 `elkjs` 的 EPL-2.0、`lightningcss` 的 MPL-2.0 等许可；不能把全部依赖统称为 MIT。`pnpm licenses list` 将 `khroma@2.1.0` 标为 Unknown，是其包元数据缺少 license 字段；已核对 [v2.1.0 上游 license](https://github.com/fabiospampinato/khroma/blob/v2.1.0/license) 为 MIT，版权为 `2019-present Fabio Spampinato, Andrew Maney`。后续分发前端编译产物时需一并核查其依赖声明和各许可要求。
 
 AI 生成的学习内容和插画默认保存在用户本机数据库，不是本源码仓库的一部分。导出、分享或另行分发时，应核查模型服务条款和内容所涉及材料的权利。
+
+### semver
+
+桌面更新检查使用 semver 比较版本号，保留其 ISC 许可声明：
+
+```text
+The ISC License
+
+Copyright (c) Isaac Z. Schlueter and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR
+IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+```

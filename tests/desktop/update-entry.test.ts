@@ -1,0 +1,101 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { MenuItemConstructorOptions } from 'electron';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const environment = vi.hoisted(() => ({ directory: '', packaged: true, disableChecks: false, windows: [] as unknown[] }));
+
+vi.mock('electron', async () => {
+  const { EventEmitter } = await import('node:events');
+  class FakeWindow extends EventEmitter {
+    webContents = Object.assign(new EventEmitter(), { setWindowOpenHandler: vi.fn() });
+    show = vi.fn();
+    loadURL = vi.fn(async () => { this.emit('ready-to-show'); });
+    constructor() { super(); environment.windows.push(this); }
+    static getAllWindows() { return environment.windows; }
+  }
+  return {
+    app: {
+      get isPackaged() { return environment.packaged; },
+      on: vi.fn(),
+      commandLine: { getSwitchValue: () => '', hasSwitch: (name: string) => name === 'disable-update-check' && environment.disableChecks },
+      setName: vi.fn(), getAppPath: () => environment.directory, getPath: () => environment.directory,
+      setAboutPanelOptions: vi.fn(), setAppLogsPath: vi.fn(), getVersion: () => '1.3.0',
+      requestSingleInstanceLock: () => true, whenReady: async () => {}, exit: vi.fn(), quit: vi.fn(),
+    },
+    BrowserWindow: FakeWindow,
+    dialog: { showMessageBox: vi.fn(async () => ({ response: 0 })), showErrorBox: vi.fn() },
+    Menu: { buildFromTemplate: vi.fn((template: MenuItemConstructorOptions[]) => template), setApplicationMenu: vi.fn() },
+    net: { fetch: vi.fn(async () => Response.json([{
+      tag_name: 'v1.4.0', draft: false, prerelease: true,
+      assets: ['mac-arm64.dmg', 'mac-x64.dmg', 'win-x64.exe', 'linux-amd64.deb'].map((suffix) => ({
+        name: `mini-classroom-1.4.0-${suffix}`, state: 'uploaded', size: 1024,
+      })),
+    }])) },
+    session: { defaultSession: { setPermissionCheckHandler: vi.fn(), setPermissionRequestHandler: vi.fn() } },
+    shell: { openExternal: vi.fn(async () => {}), openPath: vi.fn(async () => '') },
+  };
+});
+
+vi.mock('../../src/server/runtime', () => ({ startRuntime: async () => ({ url: 'http://127.0.0.1:12345', stop: async () => {} }) }));
+vi.mock('../../src/desktop/data', () => ({ canImportDatabase: vi.fn(), importDatabase: vi.fn() }));
+
+beforeEach(async () => {
+  vi.resetModules();
+  vi.clearAllMocks();
+  environment.directory = mkdtempSync(join(tmpdir(), 'mini-classroom-update-entry-'));
+  environment.packaged = true;
+  environment.disableChecks = false;
+  environment.windows = [];
+  const { net } = await import('electron');
+  vi.mocked(net.fetch).mockReset();
+  vi.spyOn(globalThis, 'setInterval');
+});
+
+afterEach(() => {
+  for (const result of vi.mocked(setInterval).mock.results) {
+    if (result.type === 'return') clearInterval(result.value);
+  }
+  vi.restoreAllMocks();
+  rmSync(environment.directory, { recursive: true, force: true });
+});
+
+describe('桌面公开入口的更新检查', () => {
+  it('安装版启动后检查，确认下载会交给系统浏览器，并安排后续每日检查', async () => {
+    const electron = await import('electron');
+    await import('../../src/desktop/main');
+    await vi.waitFor(() => expect(electron.shell.openExternal).toHaveBeenCalledExactlyOnceWith('https://github.com/pipdax/mini-classroom/releases/tag/v1.4.0'));
+    expect(electron.dialog.showMessageBox).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ message: '发现微课堂 1.4.0（测试版）' }));
+    expect(setInterval).toHaveBeenCalledWith(expect.any(Function), 24 * 60 * 60 * 1000);
+  });
+
+  it.each(['源码运行', '隔离烟测'])('%s 不自动联网，但帮助菜单仍可主动检查', async (mode) => {
+    if (mode === '源码运行') environment.packaged = false;
+    if (mode === '隔离烟测') environment.disableChecks = true;
+    const electron = await import('electron');
+    await import('../../src/desktop/main');
+    await vi.waitFor(() => expect(electron.Menu.setApplicationMenu).toHaveBeenCalled());
+    expect(electron.net.fetch).not.toHaveBeenCalled();
+    expect(setInterval).not.toHaveBeenCalled();
+    const template = vi.mocked(electron.Menu.buildFromTemplate).mock.calls[0]![0];
+    const submenu = template.find((item) => item.label === '帮助')!.submenu as MenuItemConstructorOptions[];
+    const checkUpdates = submenu.find((item) => item.label === '检查更新…')!;
+    expect(checkUpdates.click).toBeTypeOf('function');
+    // 点击真实主进程生成的菜单回调，验证入口能够到达提醒与下载动作。
+    Reflect.apply(checkUpdates.click!, undefined, []);
+    await vi.waitFor(() => expect(electron.shell.openExternal).toHaveBeenCalledExactlyOnceWith('https://github.com/pipdax/mini-classroom/releases/tag/v1.4.0'));
+  });
+
+  it('版本服务失败仍打开课堂，不误报应用启动失败', async () => {
+    const electron = await import('electron');
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(electron.net.fetch).mockRejectedValue(new Error('模拟离线'));
+    await import('../../src/desktop/main');
+    await vi.waitFor(() => expect(console.error).toHaveBeenCalled());
+    expect(electron.BrowserWindow.getAllWindows()).toHaveLength(1);
+    expect(electron.dialog.showErrorBox).not.toHaveBeenCalled();
+    expect(electron.dialog.showMessageBox).not.toHaveBeenCalled();
+    expect(electron.app.exit).not.toHaveBeenCalled();
+  });
+});

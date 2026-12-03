@@ -141,7 +141,7 @@ describe('通过对话添加学习主题', () => {
     await h.reply();
     const draft = await h.read();
     const confirmation = h.services.topicPlanning.confirm(h.id, draft.revision, new Date());
-    h.services.topicPlanning.addMessage(h.id, { content: CORRECTION }, draft.revision, new Date());
+    await h.services.topicPlanning.addMessage(h.id, { content: CORRECTION }, draft.revision, new Date());
     await expect(confirmation).rejects.toMatchObject({ status: 409 });
     expect((await h.call('GET', '/api/topics')).body.topics).toEqual([]);
     expect((await h.read()).brief).toBeNull();

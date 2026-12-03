@@ -85,10 +85,10 @@ const query = (params: Record<string, string | undefined>) =>
 export const api = {
   listTopics: () => request<{ topics: Topic[] }>('GET', '/api/topics'),
   topicDrafts: () => request<{ drafts: TopicDraftSummary[] }>('GET', '/api/topic-drafts'),
-  createTopicDraft: (input: TopicInput) => request<TopicDraft>('POST', '/api/topic-drafts', { idea: input.content, images: input.images }),
+  createTopicDraft: (input: TopicInput) => request<TopicDraft>('POST', '/api/topic-drafts', { idea: input.content, images: input.images, documents: input.documents }),
   topicDraft: (id: string) => request<TopicDraft>('GET', `/api/topic-drafts/${id}`),
   addTopicMessage: (id: string, input: TopicInput, revision: number) =>
-    request<TopicDraft>('POST', `/api/topic-drafts/${id}/messages`, { message: input.content, images: input.images, revision }),
+    request<TopicDraft>('POST', `/api/topic-drafts/${id}/messages`, { message: input.content, images: input.images, documents: input.documents, revision }),
   replyTopicDraft: (id: string, revision: number) => request<TopicDraft>('POST', `/api/topic-drafts/${id}/reply`, { revision }),
   confirmTopicDraft: (id: string, revision: number) => request<{ topicId: string }>('POST', `/api/topic-drafts/${id}/confirm`, { revision }),
   updateTopic: (topicId: string, patch: Parameters<Learning['updateTopic']>[1]) =>

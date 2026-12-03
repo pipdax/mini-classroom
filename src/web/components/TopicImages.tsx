@@ -1,5 +1,4 @@
-import { useId, useRef, useState, type ClipboardEvent } from 'react';
-import { MAX_TOPIC_IMAGES, MAX_TOPIC_IMAGE_BYTES, TOPIC_IMAGE_HINT, TOPIC_IMAGE_TYPES, TopicImageSchema, type TopicImage } from '../../shared/topic-images';
+import { MAX_TOPIC_IMAGES, MAX_TOPIC_IMAGE_BYTES, TOPIC_IMAGE_TYPES, TopicImageSchema, type TopicImage } from '../../shared/topic-images';
 import { Icon } from './Icon';
 
 /** 整批校验后再读取，失败时保留输入框里原有的图片。 */
@@ -22,54 +21,6 @@ export async function readTopicImages(files: File[], existingCount: number): Pro
   })));
 }
 
-/** 选图与粘贴共用同一组附件，读取期间阻止发送和重复添加。 */
-export function useTopicImages() {
-  const [images, setImages] = useState<TopicImage[]>([]);
-  const [reading, setReading] = useState(false);
-  const [error, setError] = useState('');
-  const readingLock = useRef(false);
-
-  async function add(files: File[]) {
-    if (!files.length) return;
-    if (readingLock.current) {
-      setError('正在读取图片，请稍后再添加');
-      return;
-    }
-    readingLock.current = true;
-    setReading(true);
-    setError('');
-    try {
-      const added = await readTopicImages(files, images.length);
-      setImages(current => [...current, ...added]);
-    } catch (cause) {
-      setError((cause as Error).message);
-    } finally {
-      readingLock.current = false;
-      setReading(false);
-    }
-  }
-
-  function onPaste(event: ClipboardEvent<HTMLInputElement | HTMLTextAreaElement>) {
-    const files = Array.from(event.clipboardData.files).filter(file => file.type.startsWith('image/'));
-    if (!files.length) return;
-    // 图文混合粘贴仍由输入框接收文字；纯图片不插入无意义的剪贴板内容。
-    if (!event.clipboardData.getData('text/plain')) event.preventDefault();
-    void add(files);
-  }
-
-  function remove(index: number) {
-    setImages(current => current.filter((_, currentIndex) => currentIndex !== index));
-    setError('');
-  }
-
-  function clear() {
-    setImages([]);
-    setError('');
-  }
-
-  return { images, reading, error, add, onPaste, remove, clear };
-}
-
 /** 发送前展示可移除的缩略图；历史记录展示原来的图片。 */
 export function TopicImages({ images, onRemove, disabled = false }: { images: TopicImage[]; onRemove?: (index: number) => void; disabled?: boolean }) {
   if (!images.length) return null;
@@ -81,26 +32,5 @@ export function TopicImages({ images, onRemove, disabled = false }: { images: To
         {onRemove && <button type="button" className="topic-image-remove" aria-label={`移除图片 ${image.name}`} disabled={disabled} onClick={() => onRemove(index)}><Icon name="close" /></button>}
       </li>)}
     </ul>
-  );
-}
-
-export function TopicImagePicker({ attachments, disabled = false }: { attachments: ReturnType<typeof useTopicImages>; disabled?: boolean }) {
-  const input = useRef<HTMLInputElement>(null);
-  const hintId = useId();
-  const busy = disabled || attachments.reading;
-  return (
-    <div className="topic-image-picker">
-      <TopicImages images={attachments.images} onRemove={attachments.remove} disabled={busy} />
-      <div className="topic-image-toolbar">
-        <input ref={input} type="file" accept={TOPIC_IMAGE_TYPES.join(',')} multiple hidden disabled={busy} aria-label="选择图片文件" onChange={event => {
-          const files = Array.from(event.target.files ?? []);
-          event.target.value = '';
-          void attachments.add(files);
-        }} />
-        <button type="button" className="btn small" aria-describedby={hintId} disabled={busy || attachments.images.length >= MAX_TOPIC_IMAGES} onClick={() => input.current?.click()}><Icon name="attach" />{attachments.reading ? '正在读取…' : '选择图片'}</button>
-        <p id={hintId} className="muted small">{TOPIC_IMAGE_HINT}</p>
-      </div>
-      {attachments.error && <p className="error-text" role="alert">{attachments.error}</p>}
-    </div>
   );
 }

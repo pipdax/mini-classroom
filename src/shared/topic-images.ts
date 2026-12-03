@@ -3,7 +3,6 @@ import { z } from 'zod';
 export const MAX_TOPIC_IMAGES = 4;
 export const MAX_TOPIC_IMAGE_BYTES = 5 * 1024 * 1024;
 export const TOPIC_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const;
-export const TOPIC_IMAGE_HINT = '可直接粘贴图片；支持 PNG、JPEG、WebP、GIF，最多 4 张，每张不超过 5 MB。';
 const MAX_BASE64_LENGTH = Math.ceil(MAX_TOPIC_IMAGE_BYTES / 3) * 4;
 export const MAX_TOPIC_REQUEST_BYTES = MAX_TOPIC_IMAGES * MAX_BASE64_LENGTH + 64 * 1024;
 

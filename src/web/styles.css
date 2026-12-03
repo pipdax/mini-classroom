@@ -604,11 +604,22 @@ pre, code { font-family: var(--font-code); }
 .topic-composer .textarea { min-height: 88px; max-height: 240px; }
 .topic-composer-actions { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 10px; }
 .topic-composer-actions .btn { flex: none; }
-.topic-image-picker { margin-top: 10px; }
-.topic-image-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
-.topic-image-toolbar .btn { flex: none; }
-.topic-image-toolbar p { flex: 1; min-width: 180px; line-height: 1.5; }
-.topic-image-picker .error-text { margin-top: 8px; }
+.topic-composer-input { display: flex; align-items: flex-end; gap: 8px; }
+.topic-composer-input .textarea { flex: 1; min-width: 0; }
+.topic-attachment-picker { display: inline-flex; flex: none; }
+.topic-attachment-add { border: 1px solid var(--border); background: var(--surface); }
+.topic-attachment-add:disabled { opacity: .5; cursor: default; }
+.topic-attachment-preview { margin-top: 10px; }
+.topic-attachment-preview > p { line-height: 1.5; }
+.topic-attachment-preview .error-text { margin-top: 8px; }
+.topic-documents { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 12px 0; list-style: none; }
+.topic-documents li { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; width: 260px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--ground); }
+.topic-documents li > svg { width: 20px; height: 20px; flex: none; color: var(--muted); }
+.topic-documents a { flex: 1; min-width: 0; }
+.topic-documents a span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topic-documents a:hover span { text-decoration: underline; }
+.topic-documents a small { display: block; margin-top: 2px; font-size: 11px; }
+.topic-documents .icon-btn { flex: none; }
 .topic-images { display: flex; flex-wrap: wrap; gap: 10px; padding: 0; margin: 12px 0; list-style: none; }
 .topic-images li { position: relative; min-width: 0; max-width: 100%; width: 112px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--ground); }
 .topic-images img { display: block; width: 100%; height: 80px; object-fit: contain; }

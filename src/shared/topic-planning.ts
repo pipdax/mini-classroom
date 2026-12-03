@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { TopicImagesSchema, type TopicImage } from './topic-images';
+import { MAX_TOPIC_ATTACHMENTS, TopicDocumentsInputSchema, type TopicDocument } from './topic-attachments';
 
 /** 用户核对的学习目标；正式主题沿用这份目标生成内容。 */
 export const TopicBriefSchema = z.object({
@@ -19,12 +20,14 @@ export interface TopicMessage {
   role: 'user' | 'assistant';
   content: string;
   images?: TopicImage[];
+  documents?: TopicDocument[];
   brief?: TopicBrief | null;
 }
 
 export const TopicTextSchema = z.string().trim().max(2000, '每条消息不超过 2000 字').default('');
-export const TopicInputSchema = z.object({ content: TopicTextSchema, images: TopicImagesSchema.optional() })
-  .refine(input => input.content.length > 0 || Boolean(input.images?.length), '请描述想学的内容或添加图片');
+export const TopicInputSchema = z.object({ content: TopicTextSchema, images: TopicImagesSchema.optional(), documents: TopicDocumentsInputSchema.optional() })
+  .refine(input => input.content.length > 0 || Boolean(input.images?.length || input.documents?.length), '请描述想学的内容或添加附件')
+  .refine(input => (input.images?.length ?? 0) + (input.documents?.length ?? 0) <= MAX_TOPIC_ATTACHMENTS, '每条消息最多添加 4 个附件');
 export type TopicInput = z.infer<typeof TopicInputSchema>;
 
 /** 供图谱和教学内容共用的已确认目标描述。 */

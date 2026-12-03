@@ -8,6 +8,7 @@ import type { Db } from '../store/db';
 import { createTopic } from '../store/repo';
 import { topicDrafts } from '../store/schema';
 import { LearningError } from './views';
+import { readTopicDocument } from './topic-documents';
 
 type TopicDraft = typeof topicDrafts.$inferSelect;
 
@@ -27,10 +28,21 @@ export function createTopicPlanning({ db, model }: { db: Db; model: StructuredMo
       .from(topicDrafts).where(isNull(topicDrafts.topicId)).orderBy(desc(topicDrafts.updatedAt)).all();
   }
 
-  function create(input: TopicInput, now: Date) {
-    const message = TopicInputSchema.parse(input);
+  async function prepareMessage(input: TopicInput): Promise<TopicMessage> {
+    const { documents, ...message } = TopicInputSchema.parse(input);
+    const prepared: TopicMessage = { role: 'user', ...message };
+    if (documents?.length) {
+      prepared.documents = [];
+      for (const document of documents) prepared.documents.push(await readTopicDocument(document));
+    }
+    return prepared;
+  }
+
+  async function create(input: TopicInput, now: Date) {
+    const message = await prepareMessage(input);
     const id = randomUUID();
-    db.insert(topicDrafts).values({ id, idea: message.content || '从图片开始的学习主题', messages: [{ role: 'user', ...message }], createdAt: now, updatedAt: now }).run();
+    const idea = message.content || (message.documents?.length ? `学习资料：${message.documents[0]!.name}` : '从图片开始的学习主题');
+    db.insert(topicDrafts).values({ id, idea, messages: [message], createdAt: now, updatedAt: now }).run();
     return get(id);
   }
 
@@ -40,13 +52,14 @@ export function createTopicPlanning({ db, model }: { db: Db; model: StructuredMo
   }
 
   /** 先保存输入并撤销旧摘要，回复失败或刷新时仍可继续这轮对话。 */
-  function addMessage(id: string, input: TopicInput, revision: number, now: Date) {
-    const message = TopicInputSchema.parse(input);
+  async function addMessage(id: string, input: TopicInput, revision: number, now: Date) {
+    requireEditable(get(id), revision);
+    const message = await prepareMessage(input);
     return db.transaction(() => {
       const draft = get(id);
       requireEditable(draft, revision);
       if (draft.messages.at(-1)?.role === 'user') throw new LearningError('上一条消息还在等待回复，请先重试回复', 409);
-      const messages: TopicMessage[] = [...draft.messages, { role: 'user', ...message }];
+      const messages: TopicMessage[] = [...draft.messages, message];
       db.update(topicDrafts).set({ messages, brief: null, revision: revision + 1, updatedAt: now }).where(eq(topicDrafts.id, id)).run();
       return get(id);
     });

@@ -52,7 +52,8 @@ describe('主题目标确认界面', () => {
     const html = renderToStaticMarkup(createElement(NewTopicForm));
     expect(html).toContain('maxLength="2000"');
     expect(html).toContain('想解决的问题');
-    expect(html).toContain('选择图片');
+    expect(html).toContain('aria-label="添加附件"');
+    expect(html).toContain('.pdf,.docx,.txt,.md,.markdown,.csv');
     expect(html).toContain('可直接粘贴图片');
     expect(html).toContain('multiple=""');
   });

@@ -36,7 +36,7 @@ export async function startRuntime(options: RuntimeOptions) {
   const settings = settingsSource(db, env);
   const worker = createWorker(db, createHandlers({ db, model, clock, settings, illustrator }), clock);
   const application = createApp({
-    services: createServices({ db, model, settings, illustrator, env }),
+    services: createServices({ db, model, settings, illustrator, env, migrationsFolder: options.migrationsFolder }),
     clock,
     frontendUrl: options.frontendUrl,
     webRoot: options.webRoot,

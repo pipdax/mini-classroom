@@ -24,15 +24,17 @@ const resource = (data: unknown, error = '') => ({ data, error, loading: data ==
 describe('速查表与学习包界面', () => {
   beforeEach(() => { vi.mocked(useResource).mockReset(); });
 
-  it('两个用途有独立标签和面板，速查表下载不再混入作答记录选项', () => {
+  it('查阅、主题分享与个人备份各有独立入口，速查表下载不混入作答记录选项', () => {
     vi.mocked(useResource)
       .mockReturnValueOnce(resource([]))
       .mockReturnValueOnce(resource([sheet]))
       .mockReturnValueOnce(resource(sheet));
     const html = renderToStaticMarkup(createElement(LibraryScreen, { cheatsheetId: 'topic-a' }));
-    expect(html.match(/role="tab"/g)).toHaveLength(2);
+    expect(html.match(/role="tab"/g)).toHaveLength(3);
     expect(html).toMatch(/id="library-panel-packages"[^>]*hidden/);
     expect(html).toContain('主题学习包');
+    expect(html).toContain('备份与恢复');
+    expect(html).toMatch(/id="library-panel-backup"[^>]*hidden/);
     expect(html).toContain('下载当前速查表');
     expect(html).toContain('Markdown');
     expect(html).toContain('HTML');

@@ -1,7 +1,8 @@
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readAiSettings } from '../../src/ai-settings';
@@ -26,7 +27,7 @@ afterEach(async () => {
   vi.unstubAllEnvs();
 });
 
-async function setup(env: NodeJS.ProcessEnv = {}) {
+async function setup(env: NodeJS.ProcessEnv = {}, migrationsFolder?: string) {
   const directory = await mkdtemp(join(tmpdir(), 'weiketang-runtime-'));
   directories.push(directory);
   const webRoot = join(directory, 'web');
@@ -34,11 +35,33 @@ async function setup(env: NodeJS.ProcessEnv = {}) {
   await writeFile(join(webRoot, 'index.html'), '<html><title>微课堂</title><body>学习页面</body></html>');
   await writeFile(join(webRoot, 'assets/main.js'), 'console.log("微课堂");');
   await writeFile(join(directory, '.env'), 'MODEL_API_KEY=should-never-be-served');
-  const options = { dbPath: join(directory, 'data', 'learning.sqlite'), port: 0, webRoot, env };
+  const options = { dbPath: join(directory, 'data', 'learning.sqlite'), port: 0, webRoot, env, migrationsFolder };
   const runtime = await startRuntime(options);
   runtimes.push(runtime);
   return { runtime, options, directory };
 }
+
+it('备份使用运行环境提供的迁移目录，安装版不依赖源码目录', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'weiketang-backup-migrations-'));
+  directories.push(directory);
+  const migrations = join(directory, 'migrations');
+  await cp(fileURLToPath(new URL('../../src/store/migrations', import.meta.url)), migrations, { recursive: true });
+  const journalPath = join(migrations, 'meta', '_journal.json');
+  const journal = JSON.parse(await readFile(journalPath, 'utf8'));
+  const last = journal.entries.at(-1);
+  journal.entries.push({ ...last, idx: last.idx + 1, when: last.when + 1, tag: 'test_backup_path' });
+  await writeFile(journalPath, JSON.stringify(journal));
+  await writeFile(join(migrations, 'test_backup_path.sql'), 'CREATE INDEX backup_path_probe ON topics(title);');
+  const { runtime } = await setup({}, migrations);
+  const response = await fetch(`${runtime.url}/api/backups/download`);
+  expect(response.status).toBe(200);
+  expect(response.headers.get('Content-Type')).toBe('application/gzip');
+  const preview = await fetch(`${runtime.url}/api/backups/preview`, {
+    method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: await response.arrayBuffer(),
+  });
+  expect(preview.status).toBe(200);
+  expect(await preview.json()).toMatchObject({ topics: 0, courses: 0, records: 0 });
+});
 
 /** 提供可暂停的本机模型，检验真实 HTTP 请求与异步落库的先后关系。 */
 async function localModel() {

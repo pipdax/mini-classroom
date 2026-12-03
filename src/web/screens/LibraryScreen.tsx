@@ -5,16 +5,19 @@ import { navigate, routeHash } from '../router';
 import { SelectField } from '../components/SelectField';
 import { CheatsheetPanel } from './CheatsheetPanel';
 import { TopicPackagePanel } from './TopicPackagePanel';
+import { BackupPanel } from './BackupPanel';
 
-type LibraryTab = 'cheatsheets' | 'packages';
+type LibraryTab = 'cheatsheets' | 'packages' | 'backup';
 const TABS: { id: LibraryTab; label: string }[] = [
   { id: 'cheatsheets', label: '速查表' },
   { id: 'packages', label: '主题学习包' },
+  { id: 'backup', label: '备份与恢复' },
 ];
 
 /** 速查表供自己查用，主题学习包供他人导入学习；两个入口分别承载各自的操作。 */
-export function LibraryScreen({ cheatsheetId, onTopicsChanged }: { cheatsheetId?: string; onTopicsChanged?: () => void }) {
+export function LibraryScreen({ cheatsheetId, onTopicsChanged, onRestored }: { cheatsheetId?: string; onTopicsChanged?: () => void; onRestored?: () => void }) {
   const [tab, setTab] = useState<LibraryTab>('cheatsheets');
+  const [sheetRevision, setSheetRevision] = useState(0);
   const topics = useResource(() => api.listTopics().then(result => result.topics.filter(topic => topic.graphStatus === 'ready')), []);
   const sheets = useResource(() => api.cheatsheets().then(result => result.cheatsheets), []);
   usePolling((sheets.data ?? []).some(sheet => sheet.status === 'pending'), sheets.reload);
@@ -22,7 +25,7 @@ export function LibraryScreen({ cheatsheetId, onTopicsChanged }: { cheatsheetId?
 
   function moveTab(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     let next = index;
-    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') next = 1 - index;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') next = (index + (event.key === 'ArrowRight' ? 1 : -1) + TABS.length) % TABS.length;
     else if (event.key === 'Home') next = 0;
     else if (event.key === 'End') next = TABS.length - 1;
     else return;
@@ -38,6 +41,12 @@ export function LibraryScreen({ cheatsheetId, onTopicsChanged }: { cheatsheetId?
     onTopicsChanged?.();
   }
 
+  function restored() {
+    imported();
+    setSheetRevision(value => value + 1);
+    onRestored?.();
+  }
+
   const selectedTopicId = sheets.data?.some(sheet => sheet.topicId === cheatsheetId)
     ? cheatsheetId
     : sheets.data?.[0]?.topicId;
@@ -46,7 +55,7 @@ export function LibraryScreen({ cheatsheetId, onTopicsChanged }: { cheatsheetId?
     <>
       <div className="title-row"><div>
         <h1>速查表与导出</h1>
-        <p className="sub">查用学过的知识，或把主题交给别人一起学。</p>
+        <p className="sub">查用知识、分享主题，或备份自己的学习数据。</p>
       </div></div>
       <div className="personalization-tabs library-tabs" role="tablist" aria-label="资料用途">
         {TABS.map((entry, index) => (
@@ -68,11 +77,14 @@ export function LibraryScreen({ cheatsheetId, onTopicsChanged }: { cheatsheetId?
             </label>
             <p className="muted">每个主题一份，新学的知识会自动补入。</p>
           </div>
-          <CheatsheetPanel key={selectedTopicId} topicId={selectedTopicId} onChanged={sheets.reload} />
+          <CheatsheetPanel key={`${selectedTopicId}-${sheetRevision}`} topicId={selectedTopicId} onChanged={sheets.reload} />
         </>}
       </section>
       <section id="library-panel-packages" role="tabpanel" aria-labelledby="library-tab-packages" hidden={tab !== 'packages'}>
         <TopicPackagePanel topics={topics.data ?? []} loading={topics.loading} error={topics.error} onReload={topics.reload} onImported={imported} />
+      </section>
+      <section id="library-panel-backup" role="tabpanel" aria-labelledby="library-tab-backup" hidden={tab !== 'backup'}>
+        <BackupPanel onRestored={restored} />
       </section>
     </>
   );

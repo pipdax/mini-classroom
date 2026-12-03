@@ -72,6 +72,13 @@ export function App() {
     void topics.reload();
   }
 
+  function onBackupRestored() {
+    setSession(null);
+    setTopicRevision(revision => revision + 1);
+    void topics.reload();
+    void onboarding.reload();
+  }
+
   useEffect(() => setMenuOpen(false), [route]);
   useEffect(() => {
     if (route.name !== 'home') {
@@ -162,7 +169,7 @@ export function App() {
           {route.name === 'map' && <MapScreen pointId={route.pointId} />}
           {route.name === 'topic' && <TopicScreen key={route.topicId} topicId={route.topicId} onTopicsChanged={topics.reload} />}
           {route.name === 'topic-draft' && <TopicPlanningScreen key={route.draftId} draftId={route.draftId} onTopicsChanged={topics.reload} />}
-          {route.name === 'library' && <LibraryScreen cheatsheetId={route.cheatsheetId} onTopicsChanged={topics.reload} />}
+          {route.name === 'library' && <LibraryScreen cheatsheetId={route.cheatsheetId} onTopicsChanged={topics.reload} onRestored={onBackupRestored} />}
           {route.name === 'settings' && <SettingsScreen />}
           {route.name === 'personalization' && <PersonalizationScreen tab={route.tab} />}
         </main>

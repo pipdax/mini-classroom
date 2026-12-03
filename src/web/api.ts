@@ -183,7 +183,12 @@ export const api = {
 
 /** 把文字内容存成本地文件（导出、速查表下载） */
 export function downloadText(filename: string, text: string, mediaType = 'text/markdown;charset=utf-8'): void {
-  const url = URL.createObjectURL(new Blob([text], { type: mediaType }));
+  downloadBlob(filename, new Blob([text], { type: mediaType }));
+}
+
+/** 下载文本或压缩备份；让浏览器接手后再释放文件地址。 */
+export function downloadBlob(filename: string, data: Blob): void {
+  const url = URL.createObjectURL(data);
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;

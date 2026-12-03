@@ -9,6 +9,7 @@ import { TopicTextSchema } from '../shared/topic-planning';
 import { MAX_TOPIC_REQUEST_BYTES, TopicImagesSchema } from '../shared/topic-images';
 import { TopicDocumentsInputSchema } from '../shared/topic-attachments';
 import { MAX_TOPIC_PACKAGE_BYTES, TopicPackageImportSchema, TopicPackageSelectionSchema } from '../shared/topic-package';
+import { MAX_BACKUP_UPLOAD_BYTES } from '../shared/backup';
 import type { Services } from './services';
 import { LearningError } from './views';
 
@@ -94,8 +95,9 @@ const AiConnectionBody = z.object({ target: z.enum(['text', 'image']), patch: Ai
 
 /** 组装 HTTP 应用；依赖由调用方注入，便于测试。 */
 export function createApp({ services, clock, frontendUrl, webRoot }: AppDeps) {
-  const { learning, topicPlanning, knowledge, domains, placement, preferences, asking, illustrations, cheatsheets, topicPackages } = services;
+  const { learning, topicPlanning, knowledge, domains, placement, preferences, asking, illustrations, cheatsheets, topicPackages, backups } = services;
   const app = new Hono();
+  let activeWrites = 0;
 
   // 只监听本机仍会收到恶意网页的请求；同时限制 Host、来源和浏览器跨站访问。
   app.use('*', async (c, next) => {
@@ -120,6 +122,18 @@ export function createApp({ services, clock, frontendUrl, webRoot }: AppDeps) {
       }
     }
     await next();
+  });
+
+  // 恢复本身同步提交；提前开始的异步作答、生成等必须先完成，不能在覆盖后写回旧状态。
+  app.use('/api/*', async (c, next) => {
+    const writes = !['GET', 'HEAD', 'OPTIONS'].includes(c.req.method)
+      && c.req.path !== '/api/backups/preview' && c.req.path !== '/api/backups/restore';
+    if (writes) activeWrites++;
+    try {
+      await next();
+    } finally {
+      if (writes) activeWrites--;
+    }
   });
 
   const body = async <T>(c: { req: { json(): Promise<unknown>; header(name: string): string | undefined } }, schema: z.ZodType<T>) => {
@@ -280,6 +294,33 @@ export function createApp({ services, clock, frontendUrl, webRoot }: AppDeps) {
   app.post('/api/topic-packages/import', async (c) => {
     const input = await body(c, TopicPackageImportSchema);
     return c.json(topicPackages.importPackage(input.package, input.topicNames, clock()), 201);
+  });
+
+  // ---------- 个人备份与恢复 ----------
+
+  app.use('/api/backups/*', bodyLimit({
+    maxSize: MAX_BACKUP_UPLOAD_BYTES,
+    onError: c => c.json({ error: '备份文件超过 64 MB，无法导入' }, 413),
+  }));
+  app.get('/api/backups/download', (c) => {
+    const { filename, data } = backups.exportBackup(clock());
+    c.header('Content-Type', 'application/gzip');
+    c.header('Content-Disposition', `attachment; filename="weiketang-backup.gz"; filename*=UTF-8''${encodeURIComponent(filename)}`);
+    c.header('Cache-Control', 'no-store');
+    return c.body(new Uint8Array(data));
+  });
+  const backupBytes = async (c: { req: { header(name: string): string | undefined; arrayBuffer(): Promise<ArrayBuffer> } }) => {
+    const type = c.req.header('Content-Type')?.split(';')[0]?.trim().toLowerCase();
+    if (!['application/octet-stream', 'application/gzip', 'application/x-gzip'].includes(type ?? '')) {
+      throw new LearningError('请选择微课堂导出的备份文件', 415);
+    }
+    return Buffer.from(await c.req.arrayBuffer());
+  };
+  app.post('/api/backups/preview', async (c) => c.json(backups.previewBackup(await backupBytes(c))));
+  app.post('/api/backups/restore', async (c) => {
+    const data = await backupBytes(c);
+    if (activeWrites > 0) throw new LearningError('还有课程生成、作答或保存正在进行，请完成后再恢复备份', 409);
+    return c.json(backups.restoreBackup(data, clock()));
   });
 
   // ---------- 设置与今天的安排 ----------

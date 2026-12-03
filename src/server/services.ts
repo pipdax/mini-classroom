@@ -2,6 +2,7 @@ import type { Illustrator, StructuredModel } from '../ai/gateway';
 import type { Settings } from '../settings';
 import type { Db } from '../store/db';
 import { createAsking } from './asking';
+import { createBackups } from './backups';
 import { createCheatsheets } from './cheatsheets';
 import { createTopicPackages } from './topic-packages';
 import { createDomains } from './domains';
@@ -21,6 +22,8 @@ export interface ServiceDeps {
   illustrator?: () => Illustrator | undefined;
   /** 与模型执行器一致的环境默认值；安装版显式传入空对象。 */
   env?: NodeJS.ProcessEnv;
+  /** 安装版提供打包后的数据迁移目录，备份校验复用同一份版本结构。 */
+  migrationsFolder?: string;
 }
 
 /** 接口层用到的全部业务模块 */
@@ -36,6 +39,7 @@ export function createServices(deps: ServiceDeps) {
     illustrations: createIllustrations(deps),
     cheatsheets: createCheatsheets(deps),
     topicPackages: createTopicPackages(deps),
+    backups: createBackups(deps),
   };
 }
 

@@ -167,41 +167,40 @@ describe('设置与今天的安排', () => {
   });
 });
 
-describe('速查表、导出与已有知识', () => {
-  it('速查表默认只收录应用、保持阶段的知识点；范围里没有时说明原因', async () => {
+describe('主题速查表与已有知识', () => {
+  it('尚未学习时保留完整目录，不用掌握阶段限制生成入口', async () => {
     const harness = createHarness();
     const topic = await harness.startTopic();
-    await runSession(harness, DAY1);
-    const res = await harness.call('POST', '/api/cheatsheets', { topicIds: [topic] });
-    expect(res.status).toBe(400);
-    expect(res.body.error).toContain('应用');
+    const res = await harness.call('GET', `/api/cheatsheets/${topic}`);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ topicId: topic, status: 'empty', learnedCount: 0, entries: [] });
+    expect(res.body.outline.length).toBeGreaterThan(0);
+    expect(res.body.outline.every((point: { learned: boolean }) => !point.learned)).toBe(true);
   });
 
-  it('选定范围生成速查表，完成后可查看，并能随导出一起写入 Markdown', async () => {
+  it('学过后自动形成主题速查表，答错也能收录，Markdown 只包含知识要点', async () => {
+    const harness = createHarness();
+    const topic = await harness.startTopic();
+    await runSession(harness, DAY1, false);
+    const sheet = (await harness.call('GET', `/api/cheatsheets/${topic}`)).body;
+    expect(sheet).toMatchObject({ topicId: topic, title: 'TypeScript 常用技能', status: 'ready', learnedCount: 2, entryCount: 2 });
+    expect(sheet.markdown).toContain('# TypeScript 常用技能 速查表');
+    expect(sheet.markdown).toContain('### 联合类型');
+    expect(sheet.markdown).not.toContain('作答记录');
+    expect(sheet.markdown).not.toContain('不记得了');
+    expect((await harness.call('GET', '/api/cheatsheets')).body.cheatsheets).toHaveLength(1);
+  });
+
+  it('反复刷新同一主题不会另存速查表，也不会重写已经整理的要点', async () => {
     const harness = createHarness();
     const topic = await harness.startTopic();
     await runSession(harness, DAY1);
-    const created = (await harness.call('POST', '/api/cheatsheets', { topicIds: [topic], stages: ['recall'] })).body;
-    expect(created).toMatchObject({ title: 'TypeScript 常用技能 速查表', pointCount: 2 });
+    const original = (await harness.call('GET', `/api/cheatsheets/${topic}`)).body;
+    const count = harness.calls.filter((name) => name === 'cheatsheet').length;
+    for (let index = 0; index < 2; index += 1) await harness.call('POST', `/api/cheatsheets/${topic}/refresh`);
     await harness.worker.runUntilIdle();
-    const sheet = (await harness.call('GET', `/api/cheatsheets/${created.id}`)).body;
-    expect(sheet).toMatchObject({ status: 'ready', markdown: expect.stringContaining('# 速查表') });
-
-    const exported = (await harness.call('POST', '/api/export', { topicIds: [topic], records: true, cheatsheetId: created.id })).body;
-    expect(exported.filename).toMatch(/^微课堂-\d{4}-\d{2}-\d{2}\.md$/);
-    expect(exported.markdown).toContain('## TypeScript 常用技能');
-    expect(exported.markdown).toContain('### 联合类型');
-    expect(exported.markdown).toContain('- 掌握阶段：回忆');
-    expect(exported.markdown).toContain('#### 作答记录');
-    expect(exported.markdown).toContain('# 速查表');
-  });
-
-  it('不带作答记录导出时只有知识点', async () => {
-    const harness = createHarness();
-    const topic = await harness.startTopic();
-    await runSession(harness, DAY1);
-    const { markdown } = (await harness.call('POST', '/api/export', { topicIds: [topic], records: false })).body;
-    expect(markdown).not.toContain('作答记录');
+    expect((await harness.call('GET', `/api/cheatsheets/${topic}`)).body).toEqual(original);
+    expect(harness.calls.filter((name) => name === 'cheatsheet')).toHaveLength(count);
   });
 
   it('可以手动添加和删除已有知识', async () => {

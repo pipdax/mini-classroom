@@ -32,6 +32,7 @@ import { enqueue } from '../jobs/queue';
 import { type Settings, type UserSettings, readState, writeState } from '../settings';
 import { type Grade, type LessonContent, type Question, isOpenQuestion } from '../shared/content';
 import { sameContentGuidance } from '../shared/content-guidance';
+import { requestCheatsheetUpdate } from './cheatsheets';
 import type { Db } from '../store/db';
 import {
   type PointInfo,
@@ -461,6 +462,8 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
       const misconception = question.type === 'mcq' && 'choice' in input.answer ? misconceptionOf(question, input.answer.choice) : grade.errorType === 'misconception' ? grade.feedback : null;
       applyOutcome(attemptId, item, { correct: false, errorType: grade.errorType ?? undefined, misconception }, now);
     }
+    const point = db.select({ topicId: knowledgePoints.topicId }).from(knowledgePoints).where(eq(knowledgePoints.id, item.knowledgePointId)).get();
+    if (point) requestCheatsheetUpdate(db, point.topicId, now);
     return { attemptId, ...grade, needsRating: grade.correct, reveal: reveal(question) };
   }
 

@@ -2,6 +2,7 @@ import type { Illustrator, StructuredModel } from '../ai/gateway';
 import type { Settings } from '../settings';
 import type { Db } from '../store/db';
 import { createAsking } from './asking';
+import { createCheatsheets } from './cheatsheets';
 import { createTopicPackages } from './topic-packages';
 import { createDomains } from './domains';
 import { createIllustrations } from './illustrations';
@@ -33,6 +34,7 @@ export function createServices(deps: ServiceDeps) {
     preferences: createPreferences(deps),
     asking: createAsking(deps),
     illustrations: createIllustrations(deps),
+    cheatsheets: createCheatsheets(deps),
     topicPackages: createTopicPackages(deps),
   };
 }

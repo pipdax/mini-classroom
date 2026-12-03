@@ -5,9 +5,9 @@ import { masteryOf } from '../domain/mastery';
 import { cognitiveEdge } from '../domain/edge';
 import { type Stage, UNLEARNED, hasLearned, isDue, needsDecomposition, relearn, retrievability, reviewCompleted, reviewDueAt } from '../domain/memory';
 import type { Settings } from '../settings';
-import type { CheatsheetScope } from '../jobs/handlers';
 import { requestClassification } from '../jobs/classify-domains';
 import { enqueue } from '../jobs/queue';
+import { requestCheatsheetUpdate } from './cheatsheets';
 import type { Db, Executor } from '../store/db';
 import { getTopic, loadExistingKnowledge, loadPoints, loadStates, saveState, wasDecomposed } from '../store/repo';
 import { asks, askThreads, attempts, cheatsheets, domains, existingKnowledge, illustrations, items, jobs, knowledgePoints, memoryStates, placements, relations, sessionItems, sessions, topicDrafts, topics } from '../store/schema';
@@ -27,7 +27,7 @@ const STAGE_LABEL: Record<Stage, string> = {
   retain: '保持',
 };
 
-/** 认知地图、作答留档、按天回看、重新学习、已有知识、速查表与导出 */
+/** 认知地图、作答留档、按天回看、重新学习、已有知识 */
 export function createKnowledge({ db, settings }: KnowledgeDeps) {
   /**
    * 认知地图：一张图覆盖所有学习主题。每个知识点带掌握阶段；认知边缘高亮（下一步可学）；
@@ -167,6 +167,7 @@ export function createKnowledge({ db, settings }: KnowledgeDeps) {
       // 删除前置知识点后，后续知识点可能已经可以开始学习。
       enqueue(tx, 'fill_pool', { now: now.toISOString() }, now, { dedupe: true });
     });
+    requestCheatsheetUpdate(db, point.topicId, now);
     return { ok: true };
   }
 
@@ -186,7 +187,7 @@ export function createKnowledge({ db, settings }: KnowledgeDeps) {
         .where(inArray(illustrations.itemId, pointItems)).all().map(image => image.id));
       // 速查表是整篇生成的，无法可靠拆分其中某个主题的段落。
       const sheetIds = tx.select({ id: cheatsheets.id, scope: cheatsheets.scope }).from(cheatsheets).all()
-        .filter(sheet => (sheet.scope as CheatsheetScope).topicIds.includes(topicId)).map(sheet => sheet.id);
+        .filter(sheet => (sheet.scope as { topicIds: string[] }).topicIds.includes(topicId)).map(sheet => sheet.id);
       const sheetIdSet = new Set(sheetIds);
       const jobIds = tx.select().from(jobs).all().filter(job => {
         const payload = job.payload as { topicId?: string; knowledgePointId?: string; illustrationId?: string; cheatsheetId?: string };
@@ -195,7 +196,7 @@ export function createKnowledge({ db, settings }: KnowledgeDeps) {
           case 'prepare_placement': return payload.topicId === topicId;
           case 'decompose': return pointIdSet.has(payload.knowledgePointId ?? '');
           case 'generate_illustration': return illustrationIds.has(payload.illustrationId ?? '');
-          case 'generate_cheatsheet': return sheetIdSet.has(payload.cheatsheetId ?? '');
+          case 'generate_cheatsheet': return payload.topicId === topicId || sheetIdSet.has(payload.cheatsheetId ?? '');
           default: return false;
         }
       }).map(job => job.id);
@@ -366,97 +367,6 @@ export function createKnowledge({ db, settings }: KnowledgeDeps) {
     return { ok: true };
   }
 
-  // ---------- 速查表 ----------
-
-  /** 速查表默认只收录已进入应用或保持阶段的知识点 */
-  const DEFAULT_CHEATSHEET_STAGES: Stage[] = ['apply', 'retain'];
-
-  /** 按选定的认知地图范围生成速查表；后台生成，完成后可查看和导出 */
-  function createCheatsheet(input: { topicIds: string[]; stages?: Stage[] }, now: Date) {
-    const stages = input.stages && input.stages.length > 0 ? input.stages : DEFAULT_CHEATSHEET_STAGES;
-    const chosen = db.select().from(topics).where(inArray(topics.id, input.topicIds)).all();
-    if (chosen.length === 0) throw new LearningError('请选择至少一个学习主题', 400);
-    const states = loadStates(db);
-    const count = loadPoints(db).filter((p) => input.topicIds.includes(p.topicId) && stages.includes((states.get(p.id) ?? UNLEARNED).stage)).length;
-    if (count === 0) {
-      throw new LearningError(`选定范围里还没有处于${stages.map((s) => `"${STAGE_LABEL[s]}"`).join('或')}阶段的知识点`, 400);
-    }
-    const id = randomUUID();
-    const title = `${chosen.map((t) => t.title).join('、')} 速查表`;
-    const scope: CheatsheetScope = { topicIds: input.topicIds, stages };
-    db.insert(cheatsheets).values({ id, title, scope, createdAt: now }).run();
-    enqueue(db, 'generate_cheatsheet', { cheatsheetId: id }, now);
-    return { id, title, pointCount: count };
-  }
-
-  function listCheatsheets() {
-    return db
-      .select({ id: cheatsheets.id, title: cheatsheets.title, status: cheatsheets.status, createdAt: cheatsheets.createdAt })
-      .from(cheatsheets)
-      .orderBy(desc(cheatsheets.createdAt))
-      .all();
-  }
-
-  function getCheatsheet(id: string) {
-    const sheet = db.select().from(cheatsheets).where(eq(cheatsheets.id, id)).get();
-    if (!sheet) throw new LearningError('速查表不存在', 404);
-    return sheet;
-  }
-
-  // ---------- 导出 ----------
-
-  /**
-   * 导出为 Markdown，只供用户本人使用：选定主题的知识点（含阶段），可选附上作答记录和速查表。
-   */
-  function exportMarkdown(input: { topicIds: string[]; records: boolean; cheatsheetId?: string }, now: Date) {
-    const intensity = settings().reviewIntensity;
-    const chosen = db.select().from(topics).where(inArray(topics.id, input.topicIds)).orderBy(asc(topics.createdAt)).all();
-    if (chosen.length === 0) throw new LearningError('请选择至少一个学习主题', 400);
-    const points = loadPoints(db);
-    const states = loadStates(db);
-    const lines: string[] = [`# 微课堂导出`, '', `导出时间：${now.toISOString().slice(0, 16).replace('T', ' ')}（UTC）`, ''];
-
-    for (const topic of chosen) {
-      const own = points.filter((p) => p.topicId === topic.id).sort((a, b) => a.position - b.position);
-      lines.push(`## ${topic.title}`, '');
-      for (const p of own) {
-        const state = states.get(p.id) ?? UNLEARNED;
-        const effectiveIntensity = topic.reviewIntensity ?? intensity;
-        lines.push(`### ${p.title}`, '', `- 掌握阶段：${STAGE_LABEL[state.stage]}`, `- 要掌握的内容：${p.summary}`);
-        if (p.excluded) lines.push('- 学习选择：不学（可重新加入学习）');
-        const due = reviewDueAt(state, effectiveIntensity);
-        if (!p.excluded && effectiveIntensity === 'none') lines.push('- 复习安排：不复习（保留实际掌握阶段）');
-        if (!p.excluded && reviewCompleted(state, effectiveIntensity)) lines.push('- 复习安排：已完成轻量巩固');
-        if (!p.excluded && due) lines.push(`- 下次复习：${due.toISOString().slice(0, 10)}`);
-        lines.push('');
-        if (input.records) lines.push(...recordLines(p.id));
-      }
-    }
-
-    if (input.cheatsheetId) {
-      const sheet = getCheatsheet(input.cheatsheetId);
-      if (sheet.markdown) lines.push('---', '', sheet.markdown, '');
-    }
-    return { filename: `微课堂-${now.toISOString().slice(0, 10)}.md`, markdown: lines.join('\n') };
-  }
-
-  /** 一个知识点的作答记录，写成 Markdown */
-  function recordLines(pointId: string): string[] {
-    const records = loadRecords(eq(items.knowledgePointId, pointId)).map(toRecord);
-    if (records.length === 0) return [];
-    const lines = ['#### 作答记录', ''];
-    for (const r of records) {
-      const verdict = r.voided ? '作废' : r.correct ? '答对' : '答错';
-      lines.push(`- ${r.at.toISOString().slice(0, 16).replace('T', ' ')} · ${r.formLabel} · ${verdict}`);
-      const answer = 'text' in r.answer ? r.answer.text : `第 ${r.answer.choice + 1} 项`;
-      lines.push(`  - 我的作答：${answer.replace(/\n/g, ' ')}`);
-      if (r.feedback) lines.push(`  - 批改：${r.feedback.replace(/\n/g, ' ')}`);
-      if (r.appeal) lines.push(`  - 申诉：${r.appeal.reason}（${r.appeal.feedback}）`);
-    }
-    lines.push('');
-    return lines;
-  }
-
   // ---------- 内部 ----------
 
   /** 只读取课程日期索引，按天查询时先缩小范围，避免加载全部历史课程正文。 */
@@ -516,10 +426,6 @@ export function createKnowledge({ db, settings }: KnowledgeDeps) {
     relearnPoints,
     addExistingKnowledge,
     removeExistingKnowledge,
-    createCheatsheet,
-    listCheatsheets,
-    getCheatsheet,
-    exportMarkdown,
   };
 }
 

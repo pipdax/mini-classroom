@@ -4,6 +4,8 @@ import type { DomainAdvice, DomainAssignment } from '../server/domains';
 import type { Services } from '../server/services';
 import type { Answer } from '../server/views';
 import type { TopicInput } from '../shared/topic-planning';
+import type { TopicCheatsheet, TopicCheatsheetSummary } from '../shared/cheatsheets';
+import type { TopicPackage, TopicPackagePreview } from '../shared/topic-package';
 
 /** 经 JSON 传输后的形状：Date 变成 ISO 字符串，其余结构不变 */
 export type Jsonify<T> = T extends Date ? string : T extends object ? { [K in keyof T]: Jsonify<T[K]> } : T;
@@ -39,8 +41,9 @@ export type ReviewDay = Jsonify<ReturnType<Knowledge['reviewDays']>[number]>;
 export type DayReview = Jsonify<ReturnType<Knowledge['dayReview']>>;
 export type HistorySession = DayReview['sessions'][number];
 export type HistoryItem = HistorySession['items'][number];
-export type CheatsheetSummary = Jsonify<ReturnType<Knowledge['listCheatsheets']>[number]>;
-export type Cheatsheet = Jsonify<ReturnType<Knowledge['getCheatsheet']>>;
+export type CheatsheetSummary = TopicCheatsheetSummary;
+export type Cheatsheet = TopicCheatsheet;
+export type { TopicPackage, TopicPackagePreview };
 export type PlacementState = Jsonify<ReturnType<PlacementService['status']>>;
 export type SettingsView = Jsonify<ReturnType<Preferences['getSettings']>>;
 export type UserSettings = SettingsView['settings'];
@@ -154,11 +157,17 @@ export const api = {
   illustrationImageUrl: (id: string) => `/api/illustrations/${encodeURIComponent(id)}/image`,
 
   cheatsheets: () => request<{ cheatsheets: CheatsheetSummary[] }>('GET', '/api/cheatsheets'),
-  cheatsheet: (id: string) => request<Cheatsheet>('GET', `/api/cheatsheets/${id}`),
-  createCheatsheet: (topicIds: string[], stages: Stage[]) =>
-    request<{ id: string; title: string; pointCount: number }>('POST', '/api/cheatsheets', { topicIds, stages }),
-  exportMarkdown: (topicIds: string[], records: boolean, cheatsheetId?: string) =>
-    request<{ filename: string; markdown: string }>('POST', '/api/export', { topicIds, records, cheatsheetId }),
+  cheatsheet: (topicId: string) => request<Cheatsheet>('GET', `/api/cheatsheets/${encodeURIComponent(topicId)}`),
+  refreshCheatsheet: (topicId: string) =>
+    request<Cheatsheet>('POST', `/api/cheatsheets/${encodeURIComponent(topicId)}/refresh`),
+  previewTopicExport: (topicIds: string[]) =>
+    request<TopicPackagePreview>('POST', '/api/topic-packages/export/preview', { topicIds }),
+  exportTopicPackage: (topicIds: string[]) =>
+    request<{ filename: string; package: TopicPackage }>('POST', '/api/topic-packages/export', { topicIds }),
+  previewTopicImport: (packageContent: unknown) =>
+    request<TopicPackagePreview>('POST', '/api/topic-packages/import/preview', { package: packageContent }),
+  importTopicPackage: (packageContent: unknown, topicNames: Record<string, string>) =>
+    request<{ topics: { id: string; title: string }[] }>('POST', '/api/topic-packages/import', { package: packageContent, topicNames }),
 
   onboarding: () => request<ReturnType<Preferences['getOnboarding']>>('GET', '/api/onboarding'),
   dismissOnboarding: () => request<ReturnType<Preferences['dismissOnboarding']>>('POST', '/api/onboarding/dismiss'),
@@ -171,11 +180,14 @@ export const api = {
 };
 
 /** 把文字内容存成本地文件（导出、速查表下载） */
-export function downloadText(filename: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown;charset=utf-8' }));
+export function downloadText(filename: string, text: string, mediaType = 'text/markdown;charset=utf-8'): void {
+  const url = URL.createObjectURL(new Blob([text], { type: mediaType }));
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
+  document.body.append(a);
   a.click();
-  URL.revokeObjectURL(url);
+  a.remove();
+  // 让浏览器先接手下载，再释放文件地址。
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

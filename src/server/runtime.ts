@@ -8,6 +8,7 @@ import { openDb } from '../store/db';
 import { createApp } from './app';
 import { listenWithFallback } from './listen';
 import { createServices } from './services';
+import { requestAllCheatsheetUpdates } from './cheatsheets';
 
 export interface RuntimeOptions {
   dbPath: string;
@@ -62,6 +63,7 @@ export async function startRuntime(options: RuntimeOptions) {
     if (pendingClassification(db).length > 0) requestClassification(db, clock());
   };
   refreshPool();
+  requestAllCheatsheetUpdates(db, clock());
   worker.start();
   const refreshTimer = setInterval(refreshPool, 3600 * 1000);
   let stopping: Promise<void> | undefined;

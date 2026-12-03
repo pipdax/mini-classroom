@@ -21,8 +21,6 @@ export interface AppDeps {
   webRoot?: string;
 }
 
-const STAGES = ['unlearned', 'inferred', 'understand', 'recall', 'apply', 'retain'] as const;
-
 const TopicBody = z.object({ title: z.string().trim().min(1, '请输入学习主题').max(100, '主题名称不超过 100 字') });
 const TopicDraftBody = z.object({ idea: TopicTextSchema, images: TopicImagesSchema.optional(), documents: TopicDocumentsInputSchema.optional() });
 const DraftRevisionBody = z.object({ revision: z.number().int().nonnegative() });
@@ -87,8 +85,6 @@ const AdoptBody = z.object({
   domainId: z.string().nullable(),
   create: z.array(z.object({ name: DomainName, candidates: z.array(DomainName).max(3) })).max(5),
 });
-const CheatsheetBody = z.object({ topicIds: z.array(z.string()).min(1, '请选择至少一个学习主题'), stages: z.array(z.enum(STAGES)).optional() });
-const ExportBody = z.object({ topicIds: z.array(z.string()).min(1, '请选择至少一个学习主题'), records: z.boolean(), cheatsheetId: z.string().optional() });
 const ReviewQuery = z.object({ timeZone: z.string().min(1), topicId: z.string().optional() });
 const TimeZoneQuery = z.object({ timeZone: z.string().min(1) });
 const DayParam = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, '日期格式应为 YYYY-MM-DD');
@@ -98,7 +94,7 @@ const AiTestBody = z.object({ target: z.enum(['text', 'image']), patch: AiSettin
 
 /** 组装 HTTP 应用；依赖由调用方注入，便于测试。 */
 export function createApp({ services, clock, frontendUrl, webRoot }: AppDeps) {
-  const { learning, topicPlanning, knowledge, domains, placement, preferences, asking, illustrations, topicPackages } = services;
+  const { learning, topicPlanning, knowledge, domains, placement, preferences, asking, illustrations, cheatsheets, topicPackages } = services;
   const app = new Hono();
 
   // 只监听本机仍会收到恶意网页的请求；同时限制 Host、来源和浏览器跨站访问。
@@ -261,10 +257,9 @@ export function createApp({ services, clock, frontendUrl, webRoot }: AppDeps) {
     return c.body(new Uint8Array(data), 200, { 'Content-Type': mediaType, 'Cache-Control': 'private, max-age=31536000, immutable' });
   });
 
-  app.get('/api/cheatsheets', (c) => c.json({ cheatsheets: knowledge.listCheatsheets() }));
-  app.post('/api/cheatsheets', async (c) => c.json(knowledge.createCheatsheet(await body(c, CheatsheetBody), clock()), 201));
-  app.get('/api/cheatsheets/:id', (c) => c.json(knowledge.getCheatsheet(c.req.param('id'))));
-  app.post('/api/export', async (c) => c.json(knowledge.exportMarkdown(await body(c, ExportBody), clock())));
+  app.get('/api/cheatsheets', (c) => c.json({ cheatsheets: cheatsheets.list() }));
+  app.get('/api/cheatsheets/:topicId', (c) => c.json(cheatsheets.get(c.req.param('topicId'))));
+  app.post('/api/cheatsheets/:topicId/refresh', (c) => c.json(cheatsheets.refresh(c.req.param('topicId'), clock())));
 
   app.use('/api/topic-packages/*', bodyLimit({
     maxSize: MAX_TOPIC_PACKAGE_BYTES + 1024 * 1024,

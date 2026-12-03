@@ -162,7 +162,7 @@ export function App() {
           {route.name === 'map' && <MapScreen pointId={route.pointId} />}
           {route.name === 'topic' && <TopicScreen key={route.topicId} topicId={route.topicId} onTopicsChanged={topics.reload} />}
           {route.name === 'topic-draft' && <TopicPlanningScreen key={route.draftId} draftId={route.draftId} onTopicsChanged={topics.reload} />}
-          {route.name === 'library' && <LibraryScreen cheatsheetId={route.cheatsheetId} />}
+          {route.name === 'library' && <LibraryScreen cheatsheetId={route.cheatsheetId} onTopicsChanged={topics.reload} />}
           {route.name === 'settings' && <SettingsScreen />}
           {route.name === 'personalization' && <PersonalizationScreen tab={route.tab} />}
         </main>

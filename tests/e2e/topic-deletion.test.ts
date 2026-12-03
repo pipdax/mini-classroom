@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { loadPoints, loadStates } from '../../src/store/repo';
 import {
   asks, askThreads, attempts, cheatsheets, domains, existingKnowledge, illustrations, items, jobs,
-  knowledgePoints, memoryStates, placements, relations, sessionItems, sessions, topicDrafts, topics,
+  knowledgePoints, memoryStates, placements, relations, sessionItems, sessions, topicCheatsheets, topicDrafts, topics,
 } from '../../src/store/schema';
 import type { NextSession, Session, SessionItem } from '../../src/web/api';
 import { CORRECT_MARK, MCQ, createFakeIllustrator } from '../fixtures/fake-model';
@@ -11,7 +11,6 @@ import { DAY1, createHarness } from '../fixtures/harness';
 import { TOPIC_IMAGE } from '../fixtures/topic-image';
 
 type Harness = ReturnType<typeof createHarness>;
-const ALL_STAGES = ['unlearned', 'understand', 'recall', 'apply', 'retain'];
 const remove = (h: Harness, id: string) => h.call('DELETE', `/api/topics/${id}`);
 
 async function beginSession(h: Harness) {
@@ -69,8 +68,8 @@ describe('删除学习主题', () => {
       const thread = (await h.call('POST', '/api/ask-threads', scope)).body;
       expect((await h.call('POST', '/api/asks', { threadId: thread.id, question: '请再解释一下' })).status).toBe(201);
     }
-    const sheet = await h.call('POST', '/api/cheatsheets', { topicIds: [topicId], stages: ALL_STAGES });
-    expect(sheet.status).toBe(201);
+    const sheet = await h.call('POST', `/api/cheatsheets/${topicId}/refresh`);
+    expect(sheet.status).toBe(200);
     await h.worker.runUntilIdle();
     expect(h.db.select().from(illustrations).all().length).toBeGreaterThan(0);
     const unfinishedDraft = (await h.call('POST', '/api/topic-drafts', { idea: '以后再学画画' })).body;
@@ -79,7 +78,7 @@ describe('删除学习主题', () => {
     const settings = (await h.call('GET', '/api/settings')).body;
 
     expect((await remove(h, topicId)).status).toBe(200);
-    for (const table of [topics, knowledgePoints, relations, memoryStates, items, illustrations, attempts, sessionItems, sessions, placements, asks, askThreads, cheatsheets]) {
+    for (const table of [topics, knowledgePoints, relations, memoryStates, items, illustrations, attempts, sessionItems, sessions, placements, asks, askThreads, cheatsheets, topicCheatsheets]) {
       expect(h.db.select().from(table).all()).toEqual([]);
     }
     expect(h.db.select().from(topicDrafts).all().map(row => row.id)).toEqual([unfinishedDraft.id]);
@@ -90,7 +89,7 @@ describe('删除学习主题', () => {
     expect((await h.call('GET', '/api/map')).body.points).toEqual([]);
     expect((await h.call('GET', '/api/review-days?timeZone=UTC')).body.days).toEqual([]);
     expect((await h.call('GET', `/api/topic-drafts/${draft.id}`)).status).toBe(404);
-    expect((await h.call('GET', `/api/cheatsheets/${sheet.body.id}`)).status).toBe(404);
+    expect((await h.call('GET', `/api/cheatsheets/${topicId}`)).status).toBe(404);
     expect(h.db.select().from(jobs).all().every(job => ['fill_pool', 'classify_domains'].includes(job.type))).toBe(true);
     await h.worker.runUntilIdle();
     expect((await h.call('POST', '/api/sessions/next')).body.session).toBeNull();
@@ -112,10 +111,10 @@ describe('删除学习主题', () => {
     await h.call('POST', '/api/asks', { threadId: thread.id, itemId: session.items[0]!.id, question: '要删除的内容' });
     const keptAsk = (await h.call('POST', '/api/asks', { threadId: thread.id, itemId: otherItem.id, question: '要保留的内容' })).body;
     const sheets = [];
-    for (const topicIds of [[targetId, otherId], [otherId]]) {
-      const response = await h.call('POST', '/api/cheatsheets', { topicIds, stages: ALL_STAGES });
-      expect(response.status).toBe(201);
-      sheets.push(response.body.id as string);
+    for (const id of [targetId, otherId]) {
+      const response = await h.call('POST', `/api/cheatsheets/${id}/refresh`);
+      expect(response.status).toBe(200);
+      sheets.push(response.body.topicId as string);
     }
     await h.worker.runUntilIdle();
     const detail = (await h.call('GET', `/api/points/${otherItem.knowledgePointId}`)).body;
@@ -182,7 +181,13 @@ describe('删除学习主题', () => {
       topicId = await h.startTopic('生成中的主题', { skipPlacement: false });
       if (name === 'placement') await h.call('POST', `/api/topics/${topicId}/placement`, { background: '会写 JavaScript' });
       if (name === 'lesson') await h.call('POST', `/api/topics/${topicId}/placement/skip`);
-      if (name === 'cheatsheet') await h.call('POST', '/api/cheatsheets', { topicIds: [topicId], stages: ALL_STAGES });
+      if (name === 'cheatsheet') {
+        await h.call('POST', `/api/topics/${topicId}/placement/skip`);
+        await h.worker.runUntilIdle();
+        const session = await beginSession(h);
+        await answer(h, session, session.items[0]!);
+        await h.call('POST', `/api/cheatsheets/${topicId}/refresh`);
+      }
     }
     const gate = pauseGeneration(h, name);
     const running = h.worker.runUntilIdle();
@@ -190,7 +195,7 @@ describe('删除学习主题', () => {
     expect((await remove(h, topicId)).status).toBe(200);
     gate.resume();
     await running;
-    for (const table of [topics, knowledgePoints, memoryStates, items, placements, existingKnowledge, cheatsheets]) {
+    for (const table of [topics, knowledgePoints, memoryStates, items, placements, existingKnowledge, cheatsheets, topicCheatsheets]) {
       expect(h.db.select().from(table).all()).toEqual([]);
     }
     if (name === 'domain_classification') expect(h.db.select().from(domains).all()).toEqual([]);

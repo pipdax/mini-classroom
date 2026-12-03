@@ -173,8 +173,11 @@ export function createFakeModel(options: FakeModelOptions = {}) {
             ],
           },
         ];
-      case 'cheatsheet':
-        return [{ markdown: '# 速查表\n\n## 联合类型\n用 | 表示多种可能。' }];
+      case 'cheatsheet': {
+        const points = prompt.split('\n').filter((line) => line.startsWith('{"pointId":'))
+          .map((line) => JSON.parse(line) as { pointId: string; title: string; summary: string });
+        return [{ entries: points.map((point) => ({ pointId: point.pointId, markdown: `- ${point.summary}。` })) }];
+      }
       default:
         return [];
     }

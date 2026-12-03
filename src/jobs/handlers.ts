@@ -1,12 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { desc, eq, inArray } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { AiOutputError, type Illustrator, type StructuredModel } from '../ai/gateway';
-import { decomposePoint, generateCheatsheet, generateGraph, preparePlacement } from '../ai/generators';
+import { decomposePoint, generateGraph, preparePlacement } from '../ai/generators';
 import { ILLUSTRATION_SIZE } from '../ai/illustration-style';
 import { UNLEARNED } from '../domain/memory';
 import { chooseProbePoints } from '../domain/placement';
 import type { Settings } from '../settings';
-import type { LessonContent } from '../shared/content';
 import type { Db } from '../store/db';
 import {
   addPoints,
@@ -20,12 +19,13 @@ import {
   saveGraph,
   wasDecomposed,
 } from '../store/repo';
-import { attempts, cheatsheets, existingKnowledge, illustrations, items, placements, topics } from '../store/schema';
+import { existingKnowledge, illustrations, items, placements, topics } from '../store/schema';
 import { classifyPending, requestClassification } from './classify-domains';
 import { fillPool } from './fill-pool';
 import { contextOf } from './generate-item';
 import { enqueue } from './queue';
 import type { JobHandlers } from './worker';
+import { createCheatsheetHandler } from '../server/cheatsheets';
 
 export interface HandlerDeps {
   db: Db;
@@ -56,16 +56,6 @@ export interface DecomposePayload {
 
 export interface IllustrationPayload {
   illustrationId: string;
-}
-
-export interface CheatsheetPayload {
-  cheatsheetId: string;
-}
-
-/** 速查表的范围：哪些主题、哪些掌握阶段 */
-export interface CheatsheetScope {
-  topicIds: string[];
-  stages: string[];
 }
 
 export function createHandlers(deps: HandlerDeps): JobHandlers {
@@ -176,23 +166,7 @@ export function createHandlers(deps: HandlerDeps): JobHandlers {
       },
     },
 
-    generate_cheatsheet: {
-      async run(payload) {
-        const { cheatsheetId } = payload as CheatsheetPayload;
-        const sheet = db.select().from(cheatsheets).where(eq(cheatsheets.id, cheatsheetId)).get();
-        if (!sheet || sheet.status !== 'pending') return;
-        try {
-          const markdown = await generateCheatsheet(model, { scopeTitle: sheet.title, ...cheatsheetInput(sheet.scope as CheatsheetScope) });
-          db.update(cheatsheets).set({ status: 'ready', markdown }).where(eq(cheatsheets.id, cheatsheetId)).run();
-        } catch (error) {
-          if (!(error instanceof AiOutputError)) throw error;
-          db.update(cheatsheets).set({ status: 'failed' }).where(eq(cheatsheets.id, cheatsheetId)).run();
-        }
-      },
-      onGiveUp(payload) {
-        db.update(cheatsheets).set({ status: 'failed' }).where(eq(cheatsheets.id, (payload as CheatsheetPayload).cheatsheetId)).run();
-      },
-    },
+    generate_cheatsheet: createCheatsheetHandler({ db, model, clock }),
 
     classify_domains: {
       async run() {
@@ -234,33 +208,4 @@ export function createHandlers(deps: HandlerDeps): JobHandlers {
     db.update(topics).set({ placementStatus: 'pending' }).where(eq(topics.id, topicId)).run();
   }
 
-  /** 速查表的素材：范围内的知识点、它们最近一次的讲解、易混对 */
-  function cheatsheetInput(scope: CheatsheetScope) {
-    const all = loadPoints(db);
-    const states = loadStates(db);
-    const byId = new Map(all.map((p) => [p.id, p]));
-    const points = all.filter((p) => scope.topicIds.includes(p.topicId) && scope.stages.includes((states.get(p.id) ?? UNLEARNED).stage));
-    const ids = new Set(points.map((p) => p.id));
-    const lessons = ids.size
-      ? db
-          .select({ knowledgePointId: items.knowledgePointId, content: items.content })
-          .from(attempts)
-          .innerJoin(items, eq(attempts.itemId, items.id))
-          .where(inArray(items.knowledgePointId, [...ids]))
-          .orderBy(desc(attempts.createdAt))
-          .all()
-          .filter((r) => (r.content as Partial<LessonContent>).explanation !== undefined)
-      : [];
-    const explanationOf = (id: string) => (lessons.find((l) => l.knowledgePointId === id)?.content as LessonContent | undefined)?.explanation ?? null;
-    const pairs = new Map<string, [string, string]>();
-    for (const p of points) {
-      for (const other of p.confusableIds.filter((id) => ids.has(id))) {
-        pairs.set([p.id, other].sort().join('|'), [p.title, byId.get(other)!.title]);
-      }
-    }
-    return {
-      points: points.map((p) => ({ title: p.title, summary: p.summary, topicTitle: p.topicTitle, explanation: explanationOf(p.id) })),
-      confusablePairs: [...pairs.values()],
-    };
-  }
 }

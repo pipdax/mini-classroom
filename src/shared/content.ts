@@ -296,9 +296,6 @@ export const KnowledgeSuggestionSchema = z
 
 export type KnowledgeSuggestion = z.infer<typeof KnowledgeSuggestionSchema>['knowledgePoints'][number];
 
-/** 速查表 */
-export const CheatsheetSchema = z.object({ markdown: z.string() });
-
 const RelationSchema = z.object({
   from: z.string(),
   to: z.string(),

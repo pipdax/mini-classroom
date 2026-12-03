@@ -56,7 +56,12 @@ export function createTopicPackages({ db, settings }: { db: Db; settings: () => 
         throw new LearningError(`“${point.title}”的首讲已不可用，请重新生成后再导出`, 409);
       }
       if (!first) continue;
-      const refs = new Set(contentStrings(first.content).flatMap(illustrationRefs));
+      let content = first.content as LessonContent;
+      // 与课堂展示一致：旧题目未记录附加材料时按无材料处理，仍校验题干是否确实需要材料。
+      if ((content.check.type === 'mcq' || content.check.type === 'short_answer') && content.check.material === undefined) {
+        content = { ...content, check: { ...content.check, material: null } };
+      }
+      const refs = new Set(contentStrings(content).flatMap(illustrationRefs));
       const images: PackageLesson['images'] = [];
       for (const id of refs) {
         const image = db.select().from(illustrations).where(eq(illustrations.id, id)).get();
@@ -69,7 +74,7 @@ export function createTopicPackages({ db, settings }: { db: Db; settings: () => 
         }
         images.push({ id, dataUrl: `data:${image.mediaType};base64,${image.image.toString('base64')}` });
       }
-      lessons.push({ pointId: point.id, form: first.form, questionForm: first.questionForm, estSeconds: first.estSeconds, content: first.content, images });
+      lessons.push({ pointId: point.id, form: first.form, questionForm: first.questionForm, estSeconds: first.estSeconds, content, images });
     }
 
     return readPackage({

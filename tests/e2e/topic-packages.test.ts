@@ -58,6 +58,31 @@ describe('主题学习包导出与导入', () => {
     expect(preview.body.missingLessonCount).toBe(pack.points.length - pack.lessons.length);
   });
 
+  it.each([MCQ, SHORT])('旧版 $type 题目未记录附加材料时，仍能导出和导入原题', async question => {
+    const author = createHarness();
+    const topicId = await author.startTopic();
+    const original = author.db.select().from(items).where(eq(items.kind, 'lesson')).get()!;
+    author.db.update(items).set({ questionForm: question.type, content: { ...(original.content as LessonContent), check: question } })
+      .where(eq(items.id, original.id)).run();
+    author.db.update(items).set({ content: sql`json_remove(${items.content}, '$.check.material')` }).where(eq(items.id, original.id)).run();
+    const stored = author.db.select().from(items).where(eq(items.id, original.id)).get()!;
+
+    const pack = await exportTopics(author, [topicId]);
+    expect(pack.lessons.find(lesson => lesson.pointId === original.knowledgePointId)?.content.check).toEqual(question);
+    expect(author.db.select().from(items).where(eq(items.id, original.id)).get()).toEqual(stored);
+    const receiver = createHarness();
+    expect((await receiver.call('POST', '/api/topic-packages/import', { package: pack })).status).toBe(201);
+
+    const needsMaterial = question.type === 'mcq'
+      ? { ...question, stem: '下面代码执行后输出什么？' }
+      : { ...question, prompt: '解释下面代码为什么报错？' };
+    author.db.update(items).set({ content: { ...(original.content as LessonContent), check: needsMaterial } })
+      .where(eq(items.id, original.id)).run();
+    author.db.update(items).set({ content: sql`json_remove(${items.content}, '$.check.material')` }).where(eq(items.id, original.id)).run();
+    const invalid = await author.call('POST', '/api/topic-packages/export', { topicIds: [topicId] });
+    expect(invalid.status).toBe(400);
+  });
+
   it('首讲重新生成后只导出替换版，忽略作废版、后续讲解和复习题', async () => {
     const author = createHarness();
     const topicId = await author.startTopic();

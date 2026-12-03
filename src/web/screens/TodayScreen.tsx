@@ -24,7 +24,7 @@ export function TodayScreen(props: { topics: Topic[] | null; onTopicsChanged: ()
 
   return (
     <>
-      <div className="title-row">
+      <div className="title-row" data-tour="today">
         <div>
           <h1>今天的学习</h1>
           <p className="sub">{today.data ? `${formatDay(today.data.date)} · 已完成 ${today.data.sessionsToday} 节${today.data.dailySessionCap !== null ? ` · 每日上限 ${today.data.dailySessionCap} 节` : ''}` : '查看当天的学习安排和记录。'}</p>

@@ -24,7 +24,7 @@ export function StarMapScreen({ pointId, knownId, domainId, menu }: { pointId?: 
 
   return (
     <div className="starmap-page">
-      <header className="starmap-top">
+      <header className="starmap-top" data-tour="starmap">
         <div className="starmap-nav">
           <a className="brand" href={routeHash({ name: 'home' })} aria-label="微课堂首页" title="返回首页">
             <Mark />

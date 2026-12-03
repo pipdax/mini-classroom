@@ -5,8 +5,9 @@ import { Icon } from './Icon';
 const HELP_PULSE_ID = 'onboarding-help-pulse';
 
 /** 原生模态框隔离背景操作，聚光遮罩只展示当前步骤的真实入口。 */
-export function OnboardingTour({ index, closing, onChange, onClose, onDismiss }: {
+export function OnboardingTour({ index, ready, closing, onChange, onClose, onDismiss }: {
   index: number;
+  ready: boolean;
   closing: boolean;
   onChange: (index: number) => void;
   onClose: () => void;
@@ -16,7 +17,7 @@ export function OnboardingTour({ index, closing, onChange, onClose, onDismiss }:
   const veilRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
-  const exitStarted = useRef(false);
+  const [targetFound, setTargetFound] = useState(false);
   const [layout, setLayout] = useState<ReturnType<typeof getTourLayout>>({ spotlight: null, card: { left: 16, top: 16 } });
   const step = TOUR_STEPS[index]!;
   const last = index === TOUR_STEPS.length - 1;
@@ -27,69 +28,92 @@ export function OnboardingTour({ index, closing, onChange, onClose, onDismiss }:
     for (const animation of help?.getAnimations() ?? []) {
       if (animation.id === HELP_PULSE_ID) animation.cancel();
     }
-    const previousFocus = document.activeElement;
-    const { scrollX, scrollY } = window;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     dialog.showModal();
     return () => {
       dialog.close();
       document.body.style.overflow = previousOverflow;
-      if (!exitStarted.current) window.scrollTo({ left: scrollX, top: scrollY, behavior: 'instant' });
-      const returnFocus = !exitStarted.current && previousFocus instanceof HTMLElement && previousFocus !== document.body && previousFocus.isConnected
-        ? previousFocus : document.querySelector<HTMLElement>('[data-tour="help"]');
-      returnFocus?.focus({ preventScroll: true });
+      document.querySelector<HTMLElement>('[data-tour="help"]')?.focus({ preventScroll: true });
     };
   }, []);
 
   useLayoutEffect(() => {
     if (closing) return;
-    const target = document.querySelector<HTMLElement>(`[data-tour="${step.target}"]`);
     const card = cardRef.current!;
+    if (!ready) {
+      setTargetFound(false);
+      setLayout(getTourLayout(null, { width: window.innerWidth, height: window.innerHeight }, card.getBoundingClientRect()));
+      return;
+    }
+    let target: HTMLElement | null = null;
     let frame = 0;
+    const observer = new ResizeObserver(scheduleUpdate);
     const measure = () => {
       const next = getTourLayout(target?.getBoundingClientRect() ?? null,
         { width: window.innerWidth, height: window.innerHeight }, card.getBoundingClientRect());
       setLayout(next);
       return next;
     };
-    const scheduleMeasure = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(measure);
+    const overlapsTarget = (next: ReturnType<typeof getTourLayout>) => {
+      const spot = next.spotlight;
+      if (!spot) return false;
+      return next.card.left < spot.left + spot.width && next.card.left + card.offsetWidth > spot.left
+        && next.card.top < spot.top + spot.height && next.card.top + card.offsetHeight > spot.top;
     };
     const revealTarget = () => {
       target?.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
       const next = measure();
-      if (!target || step.sidebar || !next.spotlight) return;
-      const spot = next.spotlight;
-      const overlaps = next.card.left < spot.left + spot.width && next.card.left + card.offsetWidth > spot.left
-        && next.card.top < spot.top + spot.height && next.card.top + card.offsetHeight > spot.top;
-      if (overlaps) {
-        // 窄屏居中后两侧都可能放不下提示，将目标靠近下缘，为提示留出上方空间。
-        target.scrollIntoView({ block: 'end', inline: 'nearest', behavior: 'instant' });
-        window.scrollBy({ top: 16, behavior: 'instant' });
-        measure();
-      }
+      if (!target || !overlapsTarget(next)) return;
+      // 先在目标上方留出空间；页面已到顶时，改在下方留空间并避开手机顶栏。
+      target.scrollIntoView({ block: 'end', inline: 'nearest', behavior: 'instant' });
+      window.scrollBy({ top: 16, behavior: 'instant' });
+      if (!overlapsTarget(measure())) return;
+      target.scrollIntoView({ block: 'start', inline: 'nearest', behavior: 'instant' });
+      const topbarHeight = document.querySelector('.topbar')?.getBoundingClientRect().height ?? 0;
+      window.scrollBy({ top: -(topbarHeight + 16), behavior: 'instant' });
+      measure();
     };
-    revealTarget();
+
+    function updateTarget() {
+      let next = document.querySelector<HTMLElement>(`[data-tour="${step.target}"]`);
+      const rect = next?.getBoundingClientRect();
+      if (!rect?.width || !rect.height) next = null;
+      if (next !== target) {
+        if (target) observer.unobserve(target);
+        target = next;
+        if (target) observer.observe(target);
+        revealTarget();
+      } else measure();
+      setTargetFound(target !== null);
+    }
+
+    function scheduleUpdate() {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(updateTarget);
+    }
+
+    updateTarget();
     titleRef.current?.focus({ preventScroll: true });
-    const observer = new ResizeObserver(scheduleMeasure);
     observer.observe(card);
     observer.observe(document.body);
-    if (target) observer.observe(target);
+    // 设置区域在接口返回后才出现；只观察页面内容，不观察教程自身的定位变化。
+    const content = document.querySelector('main.canvas, .starmap-page');
+    const changes = new MutationObserver(scheduleUpdate);
+    if (content) changes.observe(content, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
     window.addEventListener('resize', revealTarget);
-    window.addEventListener('scroll', scheduleMeasure, true);
+    window.addEventListener('scroll', scheduleUpdate, true);
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
+      changes.disconnect();
       window.removeEventListener('resize', revealTarget);
-      window.removeEventListener('scroll', scheduleMeasure, true);
+      window.removeEventListener('scroll', scheduleUpdate, true);
     };
-  }, [step, closing]);
+  }, [step, ready, closing]);
 
   useLayoutEffect(() => {
-    if (!closing) return;
-    exitStarted.current = true;
+    if (!closing || !ready) return;
     const help = document.querySelector<HTMLElement>('[data-tour="help"]');
     const card = cardRef.current!;
     const veil = veilRef.current!;
@@ -131,7 +155,7 @@ export function OnboardingTour({ index, closing, onChange, onClose, onDismiss }:
       cardAnimation.cancel();
       veilAnimation.cancel();
     };
-  }, [closing, onDismiss]);
+  }, [closing, ready, onDismiss]);
 
   return (
     <dialog ref={dialogRef} className="onboarding-tour" aria-labelledby="tour-title" aria-describedby="tour-description"
@@ -159,18 +183,19 @@ export function OnboardingTour({ index, closing, onChange, onClose, onDismiss }:
       <div ref={veilRef} className="tour-veil" aria-hidden="true">
         <div className="tour-spotlight" style={layout.spotlight ?? { left: 0, top: 0, width: 0, height: 0, outline: 'none' }} />
       </div>
-      <div ref={cardRef} className="tour-card" style={layout.card} aria-busy={closing}>
+      <div ref={cardRef} className="tour-card" style={layout.card} aria-busy={closing || !ready}>
         <div className="tour-topline">
           <span className="tour-progress">使用教程 · {index + 1} / {TOUR_STEPS.length}</span>
           <button type="button" className="icon-btn" aria-label="关闭教程" disabled={closing} onClick={onClose}><Icon name="close" /></button>
         </div>
         <h2 id="tour-title" ref={titleRef} tabIndex={-1}>{step.title}</h2>
         <p id="tour-description">{step.description}</p>
+        {!closing && (!ready || !targetFound) && <p className="tour-location-note" role="status">{ready ? '该区域尚未显示，内容载入后会自动定位。也可以继续或退出教程。' : '正在打开对应页面…'}</p>}
         <div className="tour-actions">
           <button type="button" className="btn ghost" disabled={closing} onClick={onClose}>跳过教程</button>
           <div>
-            <button type="button" className="btn" disabled={closing || index === 0} onClick={() => onChange(index - 1)}>上一步</button>
-            <button type="button" className="btn primary" disabled={closing} onClick={() => last ? onClose() : onChange(index + 1)}>{last ? '开始使用' : '下一步'}</button>
+            <button type="button" className="btn" disabled={closing || !ready || index === 0} onClick={() => onChange(index - 1)}>上一步</button>
+            <button type="button" className="btn primary" disabled={closing || !ready} onClick={() => last ? onClose() : onChange(index + 1)}>{last ? '开始使用' : '下一步'}</button>
           </div>
         </div>
       </div>

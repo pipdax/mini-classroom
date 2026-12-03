@@ -58,7 +58,9 @@ export function App() {
   const [tourClosing, setTourClosing] = useState(false);
   const [tourSaveError, setTourSaveError] = useState('');
   const tourDismissed = useRef(false);
-  const tourStep = route.name === 'home' && tourIndex !== null ? TOUR_STEPS[tourIndex] : undefined;
+  const expectedTourRoute = useRef<string | null>(null);
+  const tourStep = tourIndex !== null ? TOUR_STEPS[tourIndex] : undefined;
+  const tourPageReady = Boolean(tourStep && routeHash(route) === routeHash(tourClosing ? { name: 'home' } : tourStep.route));
   // 开始的一节放在内存里；刷新学习页时由服务端恢复未完成的一节
   const [session, setSession] = useState<{ session: Session; notice?: string } | null>(null);
   const topics = useResource(() => api.listTopics().then((r) => r.topics), [route.name]);
@@ -80,13 +82,28 @@ export function App() {
   }
 
   useEffect(() => setMenuOpen(false), [route]);
+
+  const showTourStep = useCallback((index: number) => {
+    const nextRoute = routeHash(TOUR_STEPS[index]!.route);
+    expectedTourRoute.current = nextRoute;
+    setMenuOpen(false);
+    setTourIndex(index);
+    // 教程只替换当前页面，不把每一步都加入浏览器返回历史。
+    if (window.location.hash !== nextRoute) window.location.replace(nextRoute);
+  }, []);
+
   useEffect(() => {
-    if (route.name !== 'home') {
-      setTourIndex(null);
-      setTourClosing(false);
-    }
-    else if (onboarding.data?.seen === false && !tourDismissed.current) setTourIndex(current => current ?? 0);
-  }, [route.name, onboarding.data]);
+    if (!expectedTourRoute.current || routeHash(route) === expectedTourRoute.current) return;
+    // 浏览器返回或外部跳转应正常离开教程，不能强行拉回某个步骤。
+    expectedTourRoute.current = null;
+    tourDismissed.current = true;
+    setTourIndex(null);
+    setTourClosing(false);
+  }, [route]);
+
+  useEffect(() => {
+    if (route.name === 'home' && tourIndex === null && onboarding.data?.seen === false && !tourDismissed.current) showTourStep(0);
+  }, [route.name, tourIndex, onboarding.data, showTourStep]);
 
   const saveTourStatus = useCallback(async () => {
     setTourSaveError('');
@@ -99,6 +116,7 @@ export function App() {
 
   const dismissTour = useCallback(() => {
     tourDismissed.current = true;
+    expectedTourRoute.current = null;
     setTourIndex(null);
     setTourClosing(false);
     setMenuOpen(false);
@@ -106,21 +124,24 @@ export function App() {
   }, [saveTourStatus]);
 
   function closeTour() {
+    const home = routeHash({ name: 'home' });
+    expectedTourRoute.current = home;
     setMenuOpen(false);
     setTourClosing(true);
+    if (window.location.hash !== home) window.location.replace(home);
   }
-
-  // 认知星图占满整个窗口，侧栏收进左上角的下拉菜单
-  if (route.name === 'starmap') return <StarMapScreen pointId={route.pointId} knownId={route.knownId} domainId={route.domainId} menu={<NavDropdown route={route} topics={topics.data ?? []} onTopicDeleted={onTopicDeleted} />} />;
 
   const startSession = (next: Session, notice?: string) => {
     setSession({ session: next, notice });
     navigate({ name: 'learn' });
   };
 
-  return (
+  // 教程放在页面之外，切换全屏星图时也保持同一个遮罩和当前步骤。
+  const page = route.name === 'starmap'
+    ? <StarMapScreen pointId={route.pointId} knownId={route.knownId} domainId={route.domainId} menu={<NavDropdown route={route} topics={topics.data ?? []} onTopicDeleted={onTopicDeleted} />} />
+    : (
     <div className="app">
-      <nav className={`sidebar ${!tourClosing && (menuOpen || tourStep?.sidebar) ? 'open' : ''} ${tourStep ? 'tour-navigation' : ''}`} aria-label="主导航">
+      <nav className={`sidebar ${!tourClosing && menuOpen ? 'open' : ''} ${tourStep ? 'tour-navigation' : ''}`} aria-label="主导航">
         <div className="brand">
           <a className="brand-home" href={routeHash({ name: 'home' })} aria-label="微课堂首页" onClick={() => setMenuOpen(false)}>
             <Mark />
@@ -132,7 +153,7 @@ export function App() {
         </div>
         <div className="sidebar-scroll">
           {NAV.map((item) => (
-            <a key={item.label} className="nav-item" data-tour={item.route.name} href={routeHash(item.route)} aria-current={isCurrent(route, item.route) ? 'page' : undefined} onClick={() => setMenuOpen(false)}>
+            <a key={item.label} className="nav-item" href={routeHash(item.route)} aria-current={isCurrent(route, item.route) ? 'page' : undefined} onClick={() => setMenuOpen(false)}>
               <Icon name={item.icon} />
               {item.label}
             </a>
@@ -142,7 +163,7 @@ export function App() {
         <div className="sidebar-bottom">
           <div className="sidebar-preferences" role="group" aria-label="设置与个性化">
             {PREFERENCES_NAV.map((item) => (
-              <a key={item.label} className="nav-item" data-tour={item.route.name} href={routeHash(item.route)} aria-current={isCurrent(route, item.route) ? 'page' : undefined}>
+              <a key={item.label} className="nav-item" href={routeHash(item.route)} aria-current={isCurrent(route, item.route) ? 'page' : undefined}>
                 <Icon name={item.icon} />
                 {item.label}
               </a>
@@ -161,7 +182,7 @@ export function App() {
         </header>
         <main className="canvas">
           {route.name === 'home' && tourSaveError && <p className="error-text" role="alert">{tourSaveError} <button type="button" className="card-link" onClick={() => void saveTourStatus()}>重试保存</button></p>}
-          {route.name === 'home' && <HomeScreen key={topicRevision} topics={topics.data} topicsError={topics.error} onTopicsChanged={topics.reload} onStart={startSession} onOpenTutorial={() => setTourIndex(0)} />}
+          {route.name === 'home' && <HomeScreen key={topicRevision} topics={topics.data} topicsError={topics.error} onTopicsChanged={topics.reload} onStart={startSession} onOpenTutorial={() => showTourStep(0)} />}
           {route.name === 'today' && <TodayScreen topics={topics.data} onTopicsChanged={topics.reload} onStart={startSession} />}
           {route.name === 'history' && <HistoryScreen key={route.topicId ?? 'all'} topicId={route.topicId} month={route.month} topics={topics.data} topicsError={topics.error} onTopicsChanged={topics.reload} />}
           {route.name === 'review' && <DayReviewPage key={`${route.day}:${route.topicId ?? ''}`} day={route.day} topicId={route.topicId} />}
@@ -174,8 +195,14 @@ export function App() {
           {route.name === 'personalization' && <PersonalizationScreen tab={route.tab} />}
         </main>
       </div>
-      {tourStep && tourIndex !== null && <OnboardingTour index={tourIndex} closing={tourClosing} onChange={setTourIndex} onClose={closeTour} onDismiss={dismissTour} />}
     </div>
+  );
+
+  return (
+    <>
+      {page}
+      {tourStep && tourIndex !== null && <OnboardingTour index={tourIndex} ready={tourPageReady} closing={tourClosing} onChange={showTourStep} onClose={closeTour} onDismiss={dismissTour} />}
+    </>
   );
 }
 

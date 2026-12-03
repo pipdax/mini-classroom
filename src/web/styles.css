@@ -706,6 +706,7 @@ pre, code { font-family: var(--font-code); }
 .tour-card h2 { font-size: 20px; line-height: 28px; font-weight: 600; }
 .tour-card h2:focus { outline: none; }
 .tour-card p { margin-top: 12px; font-size: 14px; line-height: 24px; }
+.tour-card .tour-location-note { color: var(--muted); font-size: 12px; line-height: 20px; }
 .tour-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 24px; flex-wrap: wrap; }
 .tour-actions > .btn { padding-inline: 0; }
 .tour-actions > div { display: flex; gap: 8px; margin-left: auto; }

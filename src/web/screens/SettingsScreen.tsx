@@ -4,7 +4,7 @@ import { AiSettings } from './AiSettings';
 export function SettingsScreen() {
   return (
     <>
-      <div className="title-row">
+      <div className="title-row" data-tour="settings">
         <div>
           <h1>设置</h1>
           <p className="sub">配置生成内容所用的模型，修改后点击保存。</p>

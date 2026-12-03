@@ -53,7 +53,7 @@ export function LibraryScreen({ cheatsheetId, onTopicsChanged, onRestored }: { c
 
   return (
     <>
-      <div className="title-row"><div>
+      <div className="title-row" data-tour="library"><div>
         <h1>速查表与导出</h1>
         <p className="sub">查用知识、分享主题，或备份自己的学习数据。</p>
       </div></div>

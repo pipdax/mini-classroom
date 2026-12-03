@@ -34,7 +34,7 @@ export function MapScreen({ pointId }: { pointId?: string }) {
 
   return (
     <>
-      <div className="title-row">
+      <div className="title-row" data-tour="map">
         <div>
           <h1>认知地图</h1>
           <p className="sub">{data ? summaryLine(data, learned, total) : '正在读取…'}</p>

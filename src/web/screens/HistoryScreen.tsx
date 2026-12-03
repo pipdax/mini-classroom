@@ -19,7 +19,7 @@ export function HistoryScreen({ topicId, month = localDay().slice(0, 7), topics,
 
   return (
     <>
-      <div className="title-row">
+      <div className="title-row" data-tour="history">
         <div>
           <h1>历史课程</h1>
           <p className="sub">从日历选择日期，回看全部已开始的课程，包含未完成课程和未作答内容。</p>

@@ -12,6 +12,7 @@ describe('复习强度设置', () => {
       save: async () => true,
     }));
     expect(html).toContain('aria-label="复习强度"');
+    expect(html).toContain('data-tour="review-intensity"');
     expect(html).toContain('改动从下一节生效');
     expect(html).toContain('正在进行的课堂保持原样');
     expect(html).toContain('同时修改本次课程');

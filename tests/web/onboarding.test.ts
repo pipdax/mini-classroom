@@ -2,11 +2,39 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { getTourExitGeometry, getTourLayout, type TourRect } from '../../src/web/onboarding';
+import { OnboardingTour } from '../../src/web/components/OnboardingTour';
 import { HomeScreen } from '../../src/web/screens/HomeScreen';
 
 function overlaps(a: TourRect, b: TourRect) {
   return a.left < b.left + b.width && a.left + a.width > b.left && a.top < b.top + b.height && a.top + a.height > b.top;
 }
+
+describe('教程跨页面切换', () => {
+  it('页面切换期间暂停前后切步，但仍允许跳过和关闭', () => {
+    const html = renderToStaticMarkup(createElement(OnboardingTour, {
+      index: 3, ready: false, closing: false, onChange: () => {}, onClose: () => {}, onDismiss: () => {},
+    }));
+    expect(html).toContain('正在打开对应页面');
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>上一步<\/button>/);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>下一步<\/button>/);
+    const skip = html.match(/<button[^>]*>跳过教程<\/button>/)?.[0];
+    const close = html.match(/<button[^>]*aria-label="关闭教程"[^>]*>/)?.[0];
+    expect(skip).toBeDefined();
+    expect(close).toBeDefined();
+    expect(skip).not.toContain('disabled');
+    expect(close).not.toContain('disabled');
+  });
+
+  it('页面已切换但区域还在加载时，说明自动定位并允许继续，避免卡住教程', () => {
+    const html = renderToStaticMarkup(createElement(OnboardingTour, {
+      index: 3, ready: true, closing: false, onChange: () => {}, onClose: () => {}, onDismiss: () => {},
+    }));
+    expect(html).toContain('内容载入后会自动定位');
+    const next = html.match(/<button[^>]*>下一步<\/button>/)?.[0];
+    expect(next).toBeDefined();
+    expect(next).not.toContain('disabled');
+  });
+});
 
 describe('教程退出的落点', () => {
   it.each([

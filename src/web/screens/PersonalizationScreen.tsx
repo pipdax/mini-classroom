@@ -55,7 +55,7 @@ export function PersonalizationScreen({ tab }: { tab: PersonalizationTab }) {
 
   return (
     <>
-      <div className="title-row">
+      <div className="title-row" data-tour="personalization">
         <div>
           <h1>个性化</h1>
           <p className="sub">调整学习安排，以及教程和配图的表达方式。</p>
@@ -135,7 +135,7 @@ export function ReviewIntensitySettings({ settings, save }: SectionProps) {
 
   return (
     <Section title="复习强度" description="选择复习频率和考查形式。默认改动从下一节生效，正在进行的课堂保持原样。主题可以单独设置；这里仅影响跟随全局设置的主题。">
-      <div className="actions-row">
+      <div className="actions-row" data-tour="review-intensity">
         <div className="segmented" role="group" aria-label="复习强度">
           {REVIEW_INTENSITIES.map((intensity) => (
             <button key={intensity} type="button" aria-pressed={settings.reviewIntensity === intensity} disabled={saving} onClick={() => changeIntensity(intensity)}>{REVIEW_INTENSITY_LABEL[intensity]}</button>
@@ -157,7 +157,7 @@ export function ReviewIntensitySettings({ settings, save }: SectionProps) {
 function Pace({ settings, save }: SectionProps) {
   return (
     <Section title="学习节奏" description="一节微课堂的时长，以及每节最多学几个新知识点。到期复习多时，新学会自动减少；复习积压超过 3 节的量时暂停新学。">
-      <div className="settings-field-grid">
+      <div className="settings-field-grid" data-tour="learning-pace">
         <div className="field">
           <span className="label">一节的时长</span>
           <div className="segmented" role="group" aria-label="一节的时长">
@@ -288,8 +288,8 @@ function Forms({ settings, forms, save }: SectionProps & { forms: SettingsView['
       <div className="settings-field-grid">
         <div className="field">
           <span className="label">讲解形式</span>
-          {forms.explain.map((f) => (
-            <div key={f.id} className="switch-row" style={{ padding: '6px 0' }}>
+          {forms.explain.map((f, index) => (
+            <div key={f.id} className="switch-row" data-tour={index === 0 ? 'form-preferences' : undefined} style={{ padding: '6px 0' }}>
               <div className="sr-title">{f.label}</div>
               <div style={{ display: 'flex', gap: 16 }}>
                 <label className="check" style={{ padding: 0 }}>

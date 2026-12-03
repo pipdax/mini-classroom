@@ -713,6 +713,9 @@ pre, code { font-family: var(--font-code); }
 .tour-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 24px; flex-wrap: wrap; }
 .tour-actions > .btn { padding-inline: 0; }
 .tour-actions > div { display: flex; gap: 8px; margin-left: auto; }
+@media (prefers-reduced-motion: reduce) {
+  .tour-card, .tour-spotlight { transition: none !important; }
+}
 @media (max-height: 640px) {
   .tour-topline { margin-bottom: 4px; }
   .tour-card p { margin-top: 8px; line-height: 22px; }

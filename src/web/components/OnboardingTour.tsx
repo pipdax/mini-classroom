@@ -4,6 +4,12 @@ import { Icon, Mark } from './Icon';
 
 const HELP_PULSE_ID = 'onboarding-help-pulse';
 
+interface StepTransition {
+  nextIndex: number;
+  phase: 'leaving' | 'waiting' | 'entering';
+  animations: Animation[];
+}
+
 /** 原生模态框隔离背景操作，聚光遮罩只展示当前步骤的真实入口。 */
 export function OnboardingTour({ index, ready, closing, onChange, onClose, onDismiss }: {
   index: number;
@@ -15,8 +21,11 @@ export function OnboardingTour({ index, ready, closing, onChange, onClose, onDis
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const veilRef = useRef<HTMLDivElement>(null);
+  const spotlightRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const stepTransition = useRef<StepTransition | null>(null);
+  const [changing, setChanging] = useState(false);
   const [targetFound, setTargetFound] = useState(false);
   const [layout, setLayout] = useState<ReturnType<typeof getTourLayout>>({ spotlight: null, card: { left: 16, top: 16 } });
   const step = TOUR_STEPS[index]!;
@@ -33,11 +42,50 @@ export function OnboardingTour({ index, ready, closing, onChange, onClose, onDis
     document.body.style.overflow = 'hidden';
     dialog.showModal();
     return () => {
+      const transition = stepTransition.current;
+      stepTransition.current = null;
+      transition?.animations.forEach(animation => animation.cancel());
       dialog.close();
       document.body.style.overflow = previousOverflow;
       document.querySelector<HTMLElement>('[data-tour="help"]')?.focus({ preventScroll: true });
     };
   }, []);
+
+  /** 先淡出旧说明和页面，定位完成后再展示新步骤，避免暴露中间跳动。 */
+  function changeStep(nextIndex: number) {
+    if (stepTransition.current || closing || !ready) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      onChange(nextIndex);
+      return;
+    }
+    const transition: StepTransition = { nextIndex, phase: 'leaving', animations: [] };
+    stepTransition.current = transition;
+    setChanging(true);
+    titleRef.current?.focus({ preventScroll: true });
+    const timing: KeyframeAnimationOptions = { duration: 120, easing: 'ease-in', fill: 'forwards' };
+    transition.animations.push(
+      cardRef.current!.animate([{ opacity: 1, transform: 'translateY(0)' }, { opacity: 0, transform: 'translateY(-6px)' }], timing),
+      spotlightRef.current!.animate([
+        { backgroundColor: 'rgb(17 24 21 / 0%)', outlineColor: 'var(--accent)' },
+        { backgroundColor: 'rgb(17 24 21 / 62%)', outlineColor: 'transparent' },
+      ], timing),
+    );
+    const page = document.querySelector<HTMLElement>('.app, .starmap-page');
+    if (page) transition.animations.push(page.animate([{ opacity: 1 }, { opacity: 0 }], timing));
+    void Promise.allSettled(transition.animations.map(animation => animation.finished)).then(() => {
+      if (stepTransition.current !== transition) return;
+      transition.phase = 'waiting';
+      onChange(nextIndex);
+    });
+  }
+
+  function requestClose() {
+    const transition = stepTransition.current;
+    stepTransition.current = null;
+    transition?.animations.forEach(animation => animation.cancel());
+    setChanging(false);
+    onClose();
+  }
 
   useLayoutEffect(() => {
     if (closing) return;
@@ -126,6 +174,40 @@ export function OnboardingTour({ index, ready, closing, onChange, onClose, onDis
   }, [step, ready, closing]);
 
   useLayoutEffect(() => {
+    const transition = stepTransition.current;
+    if (!transition || transition.phase !== 'waiting' || transition.nextIndex !== index || !ready || closing) return;
+    transition.phase = 'entering';
+    const outgoing = transition.animations;
+    transition.animations = [];
+    const page = document.querySelector<HTMLElement>('.app, .starmap-page');
+    // 新页面可能是另一个全屏容器，绘制前先隐藏它，再逐渐展示。
+    if (page) transition.animations.push(page.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: 'ease-out' }));
+    const frame = requestAnimationFrame(() => {
+      if (stepTransition.current !== transition) return;
+      // 等本轮布局提交，让卡片与高亮在不可见时到达最终位置。
+      const timing: KeyframeAnimationOptions = { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' };
+      transition.animations.push(
+        cardRef.current!.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'translateY(0)' }], timing),
+        spotlightRef.current!.animate([
+          { backgroundColor: 'rgb(17 24 21 / 62%)', outlineColor: 'transparent' },
+          { backgroundColor: 'rgb(17 24 21 / 0%)', outlineColor: 'var(--accent)' },
+        ], timing),
+      );
+      outgoing.forEach(animation => animation.cancel());
+      void Promise.allSettled(transition.animations.map(animation => animation.finished)).then(() => {
+        if (stepTransition.current !== transition) return;
+        stepTransition.current = null;
+        setChanging(false);
+      });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      // rAF 尚未执行时，关闭或离页也不能遗留旧页面的透明状态。
+      outgoing.forEach(animation => animation.cancel());
+    };
+  }, [index, ready, closing]);
+
+  useLayoutEffect(() => {
     if (!closing || !ready) return;
     const help = document.querySelector<HTMLElement>('[data-tour="help"]');
     const card = cardRef.current!;
@@ -172,16 +254,16 @@ export function OnboardingTour({ index, ready, closing, onChange, onClose, onDis
 
   return (
     <dialog ref={dialogRef} className="onboarding-tour" aria-labelledby="tour-title" aria-describedby="tour-description"
-      onCancel={event => { event.preventDefault(); if (!closing) onClose(); }}
+      onCancel={event => { event.preventDefault(); if (!closing) requestClose(); }}
       onKeyDown={event => {
         if (event.key === 'Escape') {
           event.preventDefault();
           event.stopPropagation();
-          if (!closing) onClose();
+          if (!closing) requestClose();
           return;
         }
         if (event.key !== 'Tab') return;
-        if (closing) { event.preventDefault(); return; }
+        if (closing || changing) { event.preventDefault(); return; }
         const buttons = cardRef.current!.querySelectorAll<HTMLButtonElement>('button:not(:disabled)');
         const firstButton = buttons[0]!;
         const lastButton = buttons[buttons.length - 1]!;
@@ -194,21 +276,21 @@ export function OnboardingTour({ index, ready, closing, onChange, onClose, onDis
         }
       }}>
       <div ref={veilRef} className="tour-veil" aria-hidden="true">
-        <div className="tour-spotlight" style={layout.spotlight ?? { left: 0, top: 0, width: 0, height: 0, outline: 'none' }} />
+        <div ref={spotlightRef} className="tour-spotlight" style={layout.spotlight ?? { left: 0, top: 0, width: 0, height: 0, outline: 'none' }} />
       </div>
-      <div ref={cardRef} className={`tour-card${welcome ? ' tour-welcome' : ''}`} style={layout.card} aria-busy={closing || !ready}>
+      <div ref={cardRef} className={`tour-card${welcome ? ' tour-welcome' : ''}`} style={layout.card} aria-busy={closing || changing || !ready}>
         <div className="tour-topline">
           {welcome ? <span className="tour-welcome-brand"><Mark />微课堂</span> : <span className="tour-progress">使用教程 · {index} / {TOUR_STEPS.length - 1}</span>}
-          <button type="button" className="icon-btn" aria-label="关闭教程" disabled={closing} onClick={onClose}><Icon name="close" /></button>
+          <button type="button" className="icon-btn" aria-label="关闭教程" disabled={closing} onClick={requestClose}><Icon name="close" /></button>
         </div>
         <h2 id="tour-title" ref={titleRef} tabIndex={-1}>{step.title}</h2>
         <p id="tour-description">{step.description}</p>
         {!welcome && !closing && (!ready || !targetFound) && <p className="tour-location-note" role="status">{ready ? '该区域尚未显示，内容载入后会自动定位。也可以继续或退出教程。' : '正在打开对应页面…'}</p>}
         <div className="tour-actions">
-          <button type="button" className="btn ghost" disabled={closing} onClick={onClose}>{welcome ? '暂时跳过' : '跳过教程'}</button>
+          <button type="button" className="btn ghost" disabled={closing} onClick={requestClose}>{welcome ? '暂时跳过' : '跳过教程'}</button>
           <div>
-            {!welcome && <button type="button" className="btn" disabled={closing || !ready} onClick={() => onChange(index - 1)}>上一步</button>}
-            <button type="button" className="btn primary" disabled={closing || !ready} onClick={() => last ? onClose() : onChange(index + 1)}>{welcome ? '开始了解' : last ? '开始使用' : '下一步'}</button>
+            {!welcome && <button type="button" className="btn" disabled={closing || changing || !ready} onClick={() => changeStep(index - 1)}>上一步</button>}
+            <button type="button" className="btn primary" disabled={closing || changing || !ready} onClick={() => last ? requestClose() : changeStep(index + 1)}>{welcome ? '开始了解' : last ? '开始使用' : '下一步'}</button>
           </div>
         </div>
       </div>

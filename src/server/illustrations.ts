@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import type { Illustrator } from '../ai/gateway';
 import { enqueue } from '../jobs/queue';
 import type { Db } from '../store/db';
+import { isCurrentFirstLesson } from '../store/repo';
 import { illustrations, items } from '../store/schema';
 import { LearningError } from './views';
 
@@ -17,11 +18,11 @@ export function createIllustrations({ db, illustrator }: { db: Db; illustrator?:
   /** 只重试失败的插画；状态更新与任务入队一起提交，重复请求不会重复排队。 */
   function retry(id: string, now: Date): ReturnType<typeof status> {
     return db.transaction((tx) => {
-      const row = tx.select({ status: illustrations.status, itemStatus: items.status })
+      const row = tx.select({ status: illustrations.status, itemStatus: items.status, itemId: items.id })
         .from(illustrations).innerJoin(items, eq(items.id, illustrations.itemId))
         .where(eq(illustrations.id, id)).get();
       if (!row) throw new LearningError('插画不存在', 404);
-      if (row.itemStatus === 'void') throw new LearningError('这段讲解已作废，不能重新生成插图', 409);
+      if (row.itemStatus === 'void' && !isCurrentFirstLesson(tx, row.itemId)) throw new LearningError('这段讲解已作废，不能重新生成插图', 409);
       if (row.status !== 'failed') return { status: row.status };
       if (!illustrator?.()) throw new LearningError('还没有配置画图模型，请先到设置页完成配置', 400);
 

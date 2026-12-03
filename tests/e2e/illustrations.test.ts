@@ -130,8 +130,12 @@ describe('讲解的插画', () => {
     const { illustrator } = createFakeIllustrator({ alwaysFail: true });
     const { db, call, startTopic } = createHarness({ illustrator });
     await startTopic();
-    const row = db.select().from(illustrations).get()!;
-    db.update(items).set({ status: 'void' }).where(eq(items.id, row.itemId)).run();
+    // 通过真实的课程替换操作作废旧版，验证旧图不能重新入队。
+    const session = (await call('POST', '/api/sessions/next')).body.session;
+    const oldItem = session.items[0];
+    const row = db.select().from(illustrations).where(eq(illustrations.itemId, oldItem.id)).get()!;
+    expect((await call('POST', `/api/sessions/${session.id}/items/${oldItem.id}/regenerate`)).status).toBe(200);
+    expect(db.select().from(items).where(eq(items.id, oldItem.id)).get()?.status).toBe('void');
     const originalJobs = db.select().from(jobs).all();
 
     expect((await call('POST', '/api/illustrations/not-exist/retry')).status).toBe(404);
@@ -140,6 +144,22 @@ describe('讲解的插画', () => {
     expect(response.body.error).toContain('作废');
     expect((await call('GET', `/api/illustrations/${row.id}`)).body).toEqual({ status: 'failed' });
     expect(db.select().from(jobs).all()).toEqual(originalJobs);
+  });
+
+  it('暂停后修改备课设置，不妨碍为保留的首讲补齐失败配图', async () => {
+    const options = { alwaysFail: true };
+    const { illustrator } = createFakeIllustrator(options);
+    const { db, call, startTopic, worker } = createHarness({ illustrator });
+    const topicId = await startTopic();
+    const row = db.select().from(illustrations).get()!;
+    await call('PATCH', `/api/topics/${topicId}`, { status: 'paused' });
+    await call('PUT', '/api/settings', { reviewIntensity: 'low' });
+    expect(db.select().from(items).where(eq(items.id, row.itemId)).get()?.status).toBe('void');
+    options.alwaysFail = false;
+    expect((await call('POST', `/api/illustrations/${row.id}/retry`)).body).toEqual({ status: 'pending' });
+    await worker.runUntilIdle();
+    expect((await call('GET', `/api/illustrations/${row.id}`)).body).toEqual({ status: 'ready' });
+    expect(new Uint8Array(db.select().from(illustrations).where(eq(illustrations.id, row.id)).get()!.image!)).toEqual(FAKE_PNG);
   });
 
   it('没有配置画图模型时说明原因，失败插画不会进入无人处理的等待状态', async () => {

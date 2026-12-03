@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, ne, notExists, or, sql } from 'drizzle-orm';
 import type { Illustrator, StructuredModel } from '../ai/gateway';
 import { generateReview, gradeOpenAnswer, judgeAppeal } from '../ai/generators';
 import { type PoolItem, assemble } from '../domain/assemble';
@@ -39,11 +39,13 @@ import {
   getItems,
   getTopic,
   insertItem,
+  invalidatePreparedItems,
   loadExistingKnowledge,
   loadPoints,
   loadPool,
   loadStates,
   markItemsUsed,
+  replaceFirstLesson,
   saveState,
   wasDecomposed,
 } from '../store/repo';
@@ -114,9 +116,8 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
       tx.update(topics).set(patch).where(eq(topics.id, topicId)).run();
       const reviewChanged = patch.reviewIntensity !== undefined && patch.reviewIntensity !== topic.reviewIntensity;
       if (reviewChanged) {
-        const pointIds = tx.select({ id: knowledgePoints.id }).from(knowledgePoints).where(eq(knowledgePoints.topicId, topicId));
-        tx.update(items).set({ status: 'void' })
-          .where(and(eq(items.status, 'pooled'), inArray(items.knowledgePointId, pointIds))).run();
+        const pointIds = tx.select({ id: knowledgePoints.id }).from(knowledgePoints).where(eq(knowledgePoints.topicId, topicId)).all();
+        invalidatePreparedItems(tx, pointIds.map(point => point.id));
       }
       if (reviewChanged || (patch.status === 'active' && topic.status === 'paused')) {
         enqueue(tx, 'fill_pool', { now: now.toISOString() }, now, { dedupe: true });
@@ -350,6 +351,7 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
         tx.insert(sessionItems).values({ ...entry, itemId }).run();
         // 讲解没有改写，原插画跟随新小题继续使用，包括尚未完成或可重试的插画。
         if (row.kind === 'lesson') tx.update(illustrations).set({ itemId }).where(eq(illustrations.itemId, row.id)).run();
+        replaceFirstLesson(tx, row.id, itemId);
         tx.update(items).set({ status: 'void' }).where(eq(items.id, row.id)).run();
       }
       if (removed.length > 0) {
@@ -408,6 +410,7 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
         tx.update(sessionItems).set({ itemId: id })
           .where(and(eq(sessionItems.sessionId, sessionId), eq(sessionItems.itemId, itemId))).run();
         tx.update(items).set({ status: 'void' }).where(eq(items.id, itemId)).run();
+        replaceFirstLesson(tx, itemId, id);
         return id;
       });
       return { item: viewSession(sessionId).items.find((entry) => entry.id === newItemId)! };
@@ -511,6 +514,8 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
       } else if (verdict.outcome === 'void') {
         tx.update(attempts).set({ appeal, voided: true }).where(eq(attempts.id, attemptId)).run();
         tx.update(items).set({ status: 'void' }).where(eq(items.id, item.id)).run();
+        // 题目确有错误的课程不能再作为可分享首讲，个人记录仍保留供回看。
+        tx.update(knowledgePoints).set({ firstLessonId: null }).where(eq(knowledgePoints.firstLessonId, item.id)).run();
       } else {
         tx.update(attempts).set({ appeal }).where(eq(attempts.id, attemptId)).run();
       }
@@ -535,8 +540,20 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
         const [item] = getItems(db, [attempt.itemId]);
         applyOutcome(attempt.id, item!, { correct: true, selfRating: 'good' }, now);
       }
-      db.update(sessions).set({ finishedAt: now }).where(eq(sessions.id, sessionId)).run();
-      enqueue(db, 'fill_pool', { now: now.toISOString() }, now, { dedupe: true });
+      db.transaction((tx) => {
+        tx.update(sessions).set({ finishedAt: now }).where(eq(sessions.id, sessionId)).run();
+        // 提前结束不消耗收到的首讲。历史记录按课程区分，下一节仍可用原讲解作答。
+        const unread = tx.select({ id: items.id }).from(sessionItems)
+          .innerJoin(items, eq(items.id, sessionItems.itemId))
+          .innerJoin(memoryStates, eq(memoryStates.knowledgePointId, items.knowledgePointId))
+          .where(and(
+            eq(sessionItems.sessionId, sessionId), eq(items.imported, true), eq(items.status, 'used'),
+            eq(memoryStates.stage, 'unlearned'),
+            notExists(tx.select({ id: attempts.id }).from(attempts).where(eq(attempts.itemId, items.id))),
+          )).all();
+        if (unread.length > 0) tx.update(items).set({ status: 'pooled' }).where(inArray(items.id, unread.map(item => item.id))).run();
+        enqueue(tx, 'fill_pool', { now: now.toISOString() }, now, { dedupe: true });
+      });
     }
     return { ok: true, revisit: revisitQuestion(now) };
   }
@@ -663,7 +680,9 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
       }
       const id = db.transaction((tx) => {
         tx.update(items).set({ status: 'void' }).where(eq(items.id, item.id)).run();
-        return saveGeneratedItem(tx, result.value, now);
+        const replacementId = saveGeneratedItem(tx, result.value, now);
+        replaceFirstLesson(tx, item.id, replacementId);
+        return replacementId;
       });
       applied += 1;
       return { ...item, id, estSeconds: result.value.estSeconds };

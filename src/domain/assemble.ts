@@ -13,6 +13,8 @@ export interface PoolItem {
   /** 题目形式：lesson 是当场小题的形式，review 与 form 相同 */
   questionForm: string;
   estSeconds: number;
+  /** 导入的首讲保留原题目，直接供接收者首次学习。 */
+  imported?: boolean;
 }
 
 export interface AssembleInput {
@@ -59,7 +61,10 @@ export function assemble(input: AssembleInput): AssembleResult {
   const excludedIds = new Set(points.filter((p) => p.excluded).map((p) => p.id));
   const byPosition = new Map(points.map((p) => [p.id, p.position]));
   const intensities = new Map(points.map((p) => [p.id, p.reviewIntensity ?? reviewIntensity]));
-  const usable = pool.filter((item) => (intensities.get(item.knowledgePointId) === 'high' || item.questionForm === 'mcq') && (!mobile || isMobileForm(item.questionForm)));
+  const usable = pool.filter((item) => (
+    (item.imported && item.kind === 'lesson' && stateOf(item.knowledgePointId).stage === 'unlearned')
+    || intensities.get(item.knowledgePointId) === 'high' || item.questionForm === 'mcq'
+  ) && (!mobile || isMobileForm(item.questionForm)));
   const seconds = (item: PoolItem) => item.estSeconds * timeFactor;
   const pick = (pointId: string, kind: PoolItem['kind'], lastForm: string | null) =>
     pickItem(usable, pointId, kind, lastForm, mobile);
@@ -133,9 +138,9 @@ export function assemble(input: AssembleInput): AssembleResult {
  */
 function pickItem(pool: PoolItem[], pointId: string, kind: PoolItem['kind'], lastForm: string | null, mobile: boolean) {
   const candidates = pool
-    .filter((i) => i.knowledgePointId === pointId && i.kind === kind && i.form !== CONTRAST_FORM)
+    .filter((i) => i.knowledgePointId === pointId && i.kind === kind && (i.imported || i.form !== CONTRAST_FORM))
     .sort((a, b) => (mobile ? 0 : Number(isMobileForm(a.questionForm)) - Number(isMobileForm(b.questionForm))));
-  return candidates.find((i) => i.form !== lastForm) ?? candidates[0];
+  return candidates.find((i) => i.imported) ?? candidates.find((i) => i.form !== lastForm) ?? candidates[0];
 }
 
 function findForm(pool: PoolItem[], pointId: string, form: string) {

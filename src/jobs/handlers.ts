@@ -11,6 +11,7 @@ import type { Db } from '../store/db';
 import {
   addPoints,
   getTopic,
+  isCurrentFirstLesson,
   loadExistingKnowledge,
   loadPoints,
   loadStates,
@@ -202,9 +203,10 @@ export function createHandlers(deps: HandlerDeps): JobHandlers {
     generate_illustration: {
       async run(payload) {
         const { illustrationId } = payload as IllustrationPayload;
-        const row = db.select({ prompt: illustrations.prompt, status: illustrations.status, itemStatus: items.status })
+        const row = db.select({ prompt: illustrations.prompt, status: illustrations.status, itemStatus: items.status, itemId: items.id })
           .from(illustrations).innerJoin(items, eq(items.id, illustrations.itemId)).where(eq(illustrations.id, illustrationId)).get();
-        if (!row || row.status !== 'pending' || row.itemStatus === 'void') return;
+        if (!row || row.status !== 'pending') return;
+        if (row.itemStatus === 'void' && !isCurrentFirstLesson(db, row.itemId)) return;
         // 排队后画图模型的配置被去掉了：画不了，讲解里显示图的说明文字
         const drawer = illustrator?.();
         if (!drawer) {

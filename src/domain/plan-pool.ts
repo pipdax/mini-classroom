@@ -49,7 +49,10 @@ export function planPool(input: PlanPoolInput): PoolNeed[] {
   const stateOf = (id: string) => states.get(id) ?? UNLEARNED;
   const intensities = new Map(points.map((p) => [p.id, p.reviewIntensity ?? reviewIntensity]));
   const intensityOf = (id: string) => intensities.get(id) ?? reviewIntensity;
-  const itemsOf = (id: string, kind: PoolItem['kind']) => pool.filter((i) => i.knowledgePointId === id && i.kind === kind && (intensityOf(id) === 'high' || i.questionForm === 'mcq'));
+  const itemsOf = (id: string, kind: PoolItem['kind']) => pool.filter((i) => i.knowledgePointId === id && i.kind === kind && (
+    (i.imported && kind === 'lesson' && stateOf(id).stage === 'unlearned')
+    || intensityOf(id) === 'high' || i.questionForm === 'mcq'
+  ));
   const hasOther = (id: string, kind: PoolItem['kind'], avoidForm: string | null) =>
     itemsOf(id, kind).some((i) => ((kind === 'review' && intensityOf(id) === 'low') || i.form !== avoidForm) && i.form !== CONTRAST_FORM);
   const hasContrast = (id: string) => itemsOf(id, 'lesson').some((i) => i.form === CONTRAST_FORM);

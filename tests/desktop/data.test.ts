@@ -45,6 +45,29 @@ function historicalMigrations(count: number): string {
   return folder;
 }
 
+it('升级时按首次课堂找回替换后的首讲，保留原课程与学习记录', () => {
+  const old = database('first-lesson-upgrade.sqlite', historicalMigrations(14));
+  old.$client.exec(`
+    INSERT INTO topics (id, title, created_at) VALUES ('topic', '首讲迁移', 1);
+    INSERT INTO knowledge_points (id, topic_id, title, summary, position) VALUES ('point', 'topic', '知识点', '知识概要', 0);
+    INSERT INTO items (id, knowledge_point_id, kind, form, question_form, content, est_seconds, status, created_at)
+      VALUES ('old', 'point', 'lesson', 'explain_direct', 'mcq', '{}', 60, 'void', 10),
+             ('later', 'point', 'lesson', 'explain_direct', 'mcq', '{}', 60, 'used', 20),
+             ('replacement', 'point', 'lesson', 'explain_direct', 'mcq', '{}', 60, 'used', 30);
+    INSERT INTO sessions (id, started_at, budget_seconds) VALUES ('first-session', 10, 600), ('later-session', 20, 600);
+    INSERT INTO session_items (session_id, item_id, position) VALUES ('first-session', 'replacement', 0), ('later-session', 'later', 0);
+    INSERT INTO jobs (type, payload, status, created_at, updated_at) VALUES ('generate_cheatsheet', '{"cheatsheetId":"legacy"}', 'pending', 1, 1);
+  `);
+  const oldItems = old.$client.prepare('SELECT * FROM items ORDER BY id').all();
+  old.$client.close();
+  const upgraded = database('first-lesson-upgrade.sqlite');
+  expect(upgraded.select().from(schema.knowledgePoints).get()?.firstLessonId).toBe('replacement');
+  expect(upgraded.$client.prepare('SELECT * FROM items ORDER BY id').all()).toMatchObject(oldItems);
+  expect(upgraded.select().from(schema.items).all().every(item => item.imported === false)).toBe(true);
+  expect(upgraded.select().from(schema.jobs).get()?.status).toBe('done');
+  expect(upgraded.$client.pragma('foreign_key_check')).toEqual([]);
+});
+
 /** 保存有学习状态、作答、插画和模型密钥的完整学习场景。 */
 function saveLearning(db: Db): void {
   db.insert(schema.topics).values({ id: 'topic', title: '旧版学习主题', createdAt: now }).run();

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import type { PoolItem } from '../domain/assemble';
 import type { GraphPoint } from '../domain/edge';
 import { type MemoryState, reviveCard } from '../domain/memory';
@@ -7,7 +7,7 @@ import { EMPTY_REVIEW_PROGRESS, UNCONFIRMED_REVIEW_PROGRESS, nextReviewProgress 
 import type { Graph, LessonContent, ReviewContent } from '../shared/content';
 import type { TopicBrief } from '../shared/topic-planning';
 import type { Executor } from './db';
-import { attempts, existingKnowledge, items, knowledgePoints, memoryStates, relations, sessions, topics } from './schema';
+import { attempts, existingKnowledge, illustrations, items, knowledgePoints, memoryStates, relations, sessions, topics } from './schema';
 
 // ---------- 学习主题与知识图谱 ----------
 
@@ -219,12 +219,44 @@ export type ItemContent = LessonContent | ReviewContent;
 
 export function insertItem(
   db: Executor,
-  item: { knowledgePointId: string; kind: 'lesson' | 'review'; form: string; questionForm: string; estSeconds: number; content: ItemContent; status?: 'pooled' | 'used' },
+  item: { knowledgePointId: string; kind: 'lesson' | 'review'; form: string; questionForm: string; estSeconds: number; content: ItemContent; status?: 'pooled' | 'used'; imported?: boolean },
   now: Date,
 ): string {
   const id = randomUUID();
   db.insert(items).values({ id, ...item, createdAt: now }).run();
+  if (item.kind === 'lesson') {
+    db.update(knowledgePoints).set({ firstLessonId: id })
+      .where(and(eq(knowledgePoints.id, item.knowledgePointId), or(
+        isNull(knowledgePoints.firstLessonId),
+        inArray(knowledgePoints.firstLessonId, db.select({ id: items.id }).from(items).where(eq(items.status, 'void'))),
+      ))).run();
+  }
   return id;
+}
+
+/** 首讲被成功替换时沿用其身份，普通后续讲解不改变分享内容。 */
+export function replaceFirstLesson(db: Executor, previousId: string, replacementId: string): void {
+  db.update(knowledgePoints).set({ firstLessonId: replacementId })
+    .where(eq(knowledgePoints.firstLessonId, previousId)).run();
+}
+
+/** 可分享的首讲独立于候选池状态，调整备课偏好不会使它失效。 */
+export function isCurrentFirstLesson(db: Executor, itemId: string): boolean {
+  return db.select({ id: knowledgePoints.id }).from(knowledgePoints)
+    .where(eq(knowledgePoints.firstLessonId, itemId)).get() !== undefined;
+}
+
+/** 更新备课要求后停止旧候选和未完成的绘图；首讲仍可在需要时主动补图。 */
+export function invalidatePreparedItems(db: Executor, pointIds?: string[]): void {
+  if (pointIds?.length === 0) return;
+  const pending = db.select({ id: items.id }).from(items).where(and(
+    eq(items.status, 'pooled'), eq(items.imported, false),
+    pointIds ? inArray(items.knowledgePointId, pointIds) : undefined,
+  )).all().map(item => item.id);
+  if (pending.length === 0) return;
+  db.update(illustrations).set({ status: 'failed' })
+    .where(and(inArray(illustrations.itemId, pending), eq(illustrations.status, 'pending'))).run();
+  db.update(items).set({ status: 'void' }).where(inArray(items.id, pending)).run();
 }
 
 /** 候选池中可用的内容 */
@@ -237,6 +269,7 @@ export function loadPool(db: Executor): PoolItem[] {
       form: items.form,
       questionForm: items.questionForm,
       estSeconds: items.estSeconds,
+      imported: items.imported,
     })
     .from(items)
     .where(eq(items.status, 'pooled'))

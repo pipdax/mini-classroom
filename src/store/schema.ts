@@ -56,6 +56,8 @@ export const knowledgePoints = sqliteTable('knowledge_points', {
   topicId: text('topic_id').notNull().references(() => topics.id),
   title: text('title').notNull(),
   summary: text('summary').notNull(),
+  // 首讲替换时同步更新；不建立反向外键，避免与课程所属知识点形成循环。
+  firstLessonId: text('first_lesson_id'),
   // AI 给出的推荐顺序，认知顺序相同时用它排先后
   position: integer('position').notNull(),
   // graph：骨架图谱生成的；decomposed：某个知识点反复失败时拆解出的更基础的前置知识点；
@@ -112,6 +114,8 @@ export const items = sqliteTable('items', {
   content: text('content', { mode: 'json' }).notNull(),
   estSeconds: integer('est_seconds').notNull(),
   status: text('status', { enum: ['pooled', 'used', 'void'] }).notNull().default('pooled'),
+  // 分享包中的首讲可直接复用，首次学习不因接收者的复习力度而重新生成。
+  imported: integer('imported', { mode: 'boolean' }).notNull().default(false),
   createdAt: timestamp('created_at').notNull(),
 });
 
@@ -238,6 +242,16 @@ export const cheatsheets = sqliteTable('cheatsheets', {
   status: text('status', { enum: ['pending', 'ready', 'failed'] }).notNull().default('pending'),
   markdown: text('markdown'),
   createdAt: timestamp('created_at').notNull(),
+});
+
+/** 每个主题的一份速查资料，逐个知识点补入要点。 */
+export const topicCheatsheets = sqliteTable('topic_cheatsheets', {
+  topicId: text('topic_id').primaryKey().references(() => topics.id, { onDelete: 'cascade' }),
+  status: text('status', { enum: ['pending', 'ready', 'failed'] }).notNull().default('pending'),
+  entries: text('entries', { mode: 'json' }).$type<{ pointId: string; markdown: string }[]>().notNull().default([]),
+  requestedPointIds: text('requested_point_ids', { mode: 'json' }).$type<string[]>().notNull().default([]),
+  updatedAt: timestamp('updated_at').notNull(),
+  lastError: text('last_error'),
 });
 
 /** 提问的会话：一段连续的问答；新建会话后不再带上之前的上下文 */

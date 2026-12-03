@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { getTourExitGeometry, getTourLayout, TOUR_STEPS } from '../onboarding';
-import { Icon } from './Icon';
+import { Icon, Mark } from './Icon';
 
 const HELP_PULSE_ID = 'onboarding-help-pulse';
 
@@ -20,6 +20,7 @@ export function OnboardingTour({ index, ready, closing, onChange, onClose, onDis
   const [targetFound, setTargetFound] = useState(false);
   const [layout, setLayout] = useState<ReturnType<typeof getTourLayout>>({ spotlight: null, card: { left: 16, top: 16 } });
   const step = TOUR_STEPS[index]!;
+  const welcome = step.target === null;
   const last = index === TOUR_STEPS.length - 1;
 
   useLayoutEffect(() => {
@@ -41,10 +42,22 @@ export function OnboardingTour({ index, ready, closing, onChange, onClose, onDis
   useLayoutEffect(() => {
     if (closing) return;
     const card = cardRef.current!;
+    const centerCard = () => setLayout(getTourLayout(null, { width: window.innerWidth, height: window.innerHeight }, card.getBoundingClientRect()));
     if (!ready) {
       setTargetFound(false);
-      setLayout(getTourLayout(null, { width: window.innerWidth, height: window.innerHeight }, card.getBoundingClientRect()));
+      centerCard();
       return;
+    }
+    if (step.target === null) {
+      centerCard();
+      titleRef.current?.focus({ preventScroll: true });
+      const observer = new ResizeObserver(centerCard);
+      observer.observe(card);
+      window.addEventListener('resize', centerCard);
+      return () => {
+        observer.disconnect();
+        window.removeEventListener('resize', centerCard);
+      };
     }
     let target: HTMLElement | null = null;
     let frame = 0;
@@ -183,19 +196,19 @@ export function OnboardingTour({ index, ready, closing, onChange, onClose, onDis
       <div ref={veilRef} className="tour-veil" aria-hidden="true">
         <div className="tour-spotlight" style={layout.spotlight ?? { left: 0, top: 0, width: 0, height: 0, outline: 'none' }} />
       </div>
-      <div ref={cardRef} className="tour-card" style={layout.card} aria-busy={closing || !ready}>
+      <div ref={cardRef} className={`tour-card${welcome ? ' tour-welcome' : ''}`} style={layout.card} aria-busy={closing || !ready}>
         <div className="tour-topline">
-          <span className="tour-progress">使用教程 · {index + 1} / {TOUR_STEPS.length}</span>
+          {welcome ? <span className="tour-welcome-brand"><Mark />微课堂</span> : <span className="tour-progress">使用教程 · {index} / {TOUR_STEPS.length - 1}</span>}
           <button type="button" className="icon-btn" aria-label="关闭教程" disabled={closing} onClick={onClose}><Icon name="close" /></button>
         </div>
         <h2 id="tour-title" ref={titleRef} tabIndex={-1}>{step.title}</h2>
         <p id="tour-description">{step.description}</p>
-        {!closing && (!ready || !targetFound) && <p className="tour-location-note" role="status">{ready ? '该区域尚未显示，内容载入后会自动定位。也可以继续或退出教程。' : '正在打开对应页面…'}</p>}
+        {!welcome && !closing && (!ready || !targetFound) && <p className="tour-location-note" role="status">{ready ? '该区域尚未显示，内容载入后会自动定位。也可以继续或退出教程。' : '正在打开对应页面…'}</p>}
         <div className="tour-actions">
-          <button type="button" className="btn ghost" disabled={closing} onClick={onClose}>跳过教程</button>
+          <button type="button" className="btn ghost" disabled={closing} onClick={onClose}>{welcome ? '暂时跳过' : '跳过教程'}</button>
           <div>
-            <button type="button" className="btn" disabled={closing || !ready || index === 0} onClick={() => onChange(index - 1)}>上一步</button>
-            <button type="button" className="btn primary" disabled={closing || !ready} onClick={() => last ? onClose() : onChange(index + 1)}>{last ? '开始使用' : '下一步'}</button>
+            {!welcome && <button type="button" className="btn" disabled={closing || !ready} onClick={() => onChange(index - 1)}>上一步</button>}
+            <button type="button" className="btn primary" disabled={closing || !ready} onClick={() => last ? onClose() : onChange(index + 1)}>{welcome ? '开始了解' : last ? '开始使用' : '下一步'}</button>
           </div>
         </div>
       </div>

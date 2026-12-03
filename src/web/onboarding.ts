@@ -2,16 +2,22 @@ import type { Route } from './router';
 
 export interface TourStep {
   route: Route;
-  target: string;
+  /** 欢迎卡片不指向具体功能，使用 null 居中展示。 */
+  target: string | null;
   title: string;
   description: string;
 }
 
 export const TOUR_STEPS: readonly TourStep[] = [
   {
+    route: { name: 'home' }, target: null,
+    title: '欢迎来到微课堂',
+    description: '从一个想学的问题开始，用一节节短课配合练习与复习，逐步积累自己的知识。接下来带你认识主要功能和学习设置；随时可以退出，也能从首页右上角的问号重新打开教程。',
+  },
+  {
     route: { name: 'settings' }, target: 'settings',
     title: '先配置好 AI 模型',
-    description: '欢迎来到微课堂。先用一分钟认识主要功能：开始学习前，到「设置」填写模型服务信息并测试连接；图像模型可按需配置。',
+    description: '开始学习前，在这里填写模型服务信息并测试连接。文本模型负责讲解、出题和批改；图像模型可按需配置。',
   },
   {
     route: { name: 'home' }, target: 'new-topic',

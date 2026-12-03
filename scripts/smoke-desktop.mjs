@@ -62,7 +62,8 @@ async function closeAndVerify(instance, origin) {
 try {
   const first = await launch();
   application = first.instance;
-  await first.page.getByRole('dialog').getByRole('button', { name: '跳过教程' }).click();
+  await first.page.getByRole('dialog').getByRole('heading', { name: '欢迎来到微课堂' }).waitFor();
+  await first.page.getByRole('dialog').getByRole('button', { name: '暂时跳过' }).click();
   await first.page.waitForFunction(async () => (await (await fetch('/api/onboarding')).json()).seen === true);
   const repeatedLaunch = spawn(executablePath, [`--user-data-dir=${userData}`], { stdio: 'ignore', env: electronEnv });
   try {

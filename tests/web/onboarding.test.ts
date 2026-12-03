@@ -9,6 +9,32 @@ function overlaps(a: TourRect, b: TourRect) {
   return a.left < b.left + b.width && a.left + a.width > b.left && a.top < b.top + b.height && a.top + a.height > b.top;
 }
 
+describe('教程开始前的欢迎卡片', () => {
+  it('先欢迎用户并提供开始和跳过入口，不显示步骤编号或区域加载提示', () => {
+    const html = renderToStaticMarkup(createElement(OnboardingTour, {
+      index: 0, ready: true, closing: false, onChange: () => {}, onClose: () => {}, onDismiss: () => {},
+    }));
+    expect(html).toContain('欢迎来到微课堂');
+    expect(html).toContain('首页右上角的问号');
+    expect(html).toContain('>开始了解</button>');
+    expect(html).toContain('>暂时跳过</button>');
+    expect(html).not.toContain('上一步');
+    expect(html).not.toContain('tour-progress');
+    expect(html).not.toContain('该区域尚未显示');
+  });
+
+  it('欢迎后仍从正式第一步开始计数，并允许返回欢迎卡片', () => {
+    const html = renderToStaticMarkup(createElement(OnboardingTour, {
+      index: 1, ready: true, closing: false, onChange: () => {}, onClose: () => {}, onDismiss: () => {},
+    }));
+    expect(html).toContain('先配置好 AI 模型');
+    expect(html).toContain('使用教程 · 1 / 13');
+    const previous = html.match(/<button[^>]*>上一步<\/button>/)?.[0];
+    expect(previous).toBeDefined();
+    expect(previous).not.toContain('disabled');
+  });
+});
+
 describe('教程跨页面切换', () => {
   it('页面切换期间暂停前后切步，但仍允许跳过和关闭', () => {
     const html = renderToStaticMarkup(createElement(OnboardingTour, {

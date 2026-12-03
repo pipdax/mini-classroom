@@ -21,7 +21,7 @@ export interface Appeal {
 export class LearningError extends Error {
   constructor(
     message: string,
-    readonly status: 400 | 404 | 409 | 415 | 502,
+    readonly status: 400 | 404 | 409 | 413 | 415 | 502,
   ) {
     super(message);
   }

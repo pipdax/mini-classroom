@@ -73,11 +73,13 @@ describe('主题复习力度与不复习', () => {
     await prepare(h);
     expect(loadPool(h.db).some((item) => item.kind === 'review')).toBe(false);
     expect((await h.call('POST', '/api/sessions/next', undefined, future)).body.session).toBeNull();
-    const exported = (await h.call('POST', '/api/export', { topicIds: [topicId], records: true }, future)).body.markdown;
-    expect(exported).toContain('复习安排：不复习');
-    expect(exported).toContain('掌握阶段：回忆');
-    expect(exported).toContain('作答记录');
-    expect(exported).not.toContain('下次复习');
+    // 主题分享只带教学内容，个人复习力度和实际进度留在自己的学习记录中。
+    const exported = await h.call('POST', '/api/topic-packages/export', { topicIds: [topicId] }, future);
+    expect(exported.status).toBe(200);
+    expect(exported.body.package.points.some((point: { id: string }) => point.id === pointId)).toBe(true);
+    expect(exported.body.package).not.toHaveProperty('memoryStates');
+    expect(exported.body.package).not.toHaveProperty('attempts');
+    expect(exported.body.package.topics[0]).not.toHaveProperty('reviewIntensity');
     expect(loadStates(h.db).get(pointId)).toEqual(before);
     await h.call('POST', '/api/relearn', { knowledgePointIds: [pointId] }, future);
     const manual = (await h.call('POST', '/api/sessions/next', { fresh: true }, future)).body.session;

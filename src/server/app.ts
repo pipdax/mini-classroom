@@ -8,6 +8,7 @@ import { REVIEW_INTENSITIES } from '../domain/review';
 import { TopicTextSchema } from '../shared/topic-planning';
 import { MAX_TOPIC_REQUEST_BYTES, TopicImagesSchema } from '../shared/topic-images';
 import { TopicDocumentsInputSchema } from '../shared/topic-attachments';
+import { MAX_TOPIC_PACKAGE_BYTES, TopicPackageImportSchema, TopicPackageSelectionSchema } from '../shared/topic-package';
 import type { Services } from './services';
 import { LearningError } from './views';
 
@@ -97,7 +98,7 @@ const AiTestBody = z.object({ target: z.enum(['text', 'image']), patch: AiSettin
 
 /** 组装 HTTP 应用；依赖由调用方注入，便于测试。 */
 export function createApp({ services, clock, frontendUrl, webRoot }: AppDeps) {
-  const { learning, topicPlanning, knowledge, domains, placement, preferences, asking, illustrations } = services;
+  const { learning, topicPlanning, knowledge, domains, placement, preferences, asking, illustrations, topicPackages } = services;
   const app = new Hono();
 
   // 只监听本机仍会收到恶意网页的请求；同时限制 Host、来源和浏览器跨站访问。
@@ -264,6 +265,27 @@ export function createApp({ services, clock, frontendUrl, webRoot }: AppDeps) {
   app.post('/api/cheatsheets', async (c) => c.json(knowledge.createCheatsheet(await body(c, CheatsheetBody), clock()), 201));
   app.get('/api/cheatsheets/:id', (c) => c.json(knowledge.getCheatsheet(c.req.param('id'))));
   app.post('/api/export', async (c) => c.json(knowledge.exportMarkdown(await body(c, ExportBody), clock())));
+
+  app.use('/api/topic-packages/*', bodyLimit({
+    maxSize: MAX_TOPIC_PACKAGE_BYTES + 1024 * 1024,
+    onError: c => c.json({ error: '学习包过大，请减少导出的主题数量' }, 413),
+  }));
+  app.post('/api/topic-packages/export/preview', async (c) => {
+    const input = await body(c, TopicPackageSelectionSchema);
+    return c.json(topicPackages.previewExport(input.topicIds));
+  });
+  app.post('/api/topic-packages/export', async (c) => {
+    const input = await body(c, TopicPackageSelectionSchema);
+    return c.json(topicPackages.exportPackage(input.topicIds, clock()));
+  });
+  app.post('/api/topic-packages/import/preview', async (c) => {
+    const input = await body(c, TopicPackageImportSchema);
+    return c.json(topicPackages.previewImport(input.package));
+  });
+  app.post('/api/topic-packages/import', async (c) => {
+    const input = await body(c, TopicPackageImportSchema);
+    return c.json(topicPackages.importPackage(input.package, input.topicNames, clock()), 201);
+  });
 
   // ---------- 设置与今天的安排 ----------
 

@@ -35,6 +35,11 @@ describe('申诉', () => {
     expect(await stageOf(unknown.knowledgePointId)).toBe('unlearned');
     const record = (await call('GET', `/api/points/${unknown.knowledgePointId}`)).body.records[0];
     expect(record).toMatchObject({ voided: true, appeal: { outcome: 'void', reason: `题目有歧义 ${APPEAL_VOID_MARK}` } });
+    const topicId = (await call('GET', '/api/topics')).body.topics[0].id;
+    const exported = await call('POST', '/api/topic-packages/export', { topicIds: [topicId] });
+    expect(exported.status).toBe(200);
+    expect(exported.body.package.points.some((point: { id: string }) => point.id === unknown.knowledgePointId)).toBe(true);
+    expect(exported.body.package.lessons.some((lesson: { pointId: string }) => lesson.pointId === unknown.knowledgePointId)).toBe(false);
   });
 
   it('维持原判：记忆状态不变', async () => {

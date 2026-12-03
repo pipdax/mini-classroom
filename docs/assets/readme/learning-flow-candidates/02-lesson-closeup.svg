@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="920" viewBox="0 0 1440 920" role="img" aria-labelledby="title desc">
+  <title id="title">一节微课堂里，怎样把抽象概念学明白</title>
+  <desc id="desc">图文课堂：把阅读、看图、答题和追问放在一起，突出实际学习体验。。以会议纪要 Skill 为虚构学习案例，内容与界面均为功能示意，不是实际截图。复习受作答、自评和复习强度设置影响。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 0L10 5L0 10Z" fill="#1b6e66" />
+    </marker>
+  </defs>
+  <g font-family="PingFang SC, Microsoft YaHei, sans-serif">
+    <rect x="0" y="0" width="1440" height="920" rx="22" fill="#f4f6f2" stroke="none" />
+    <text x="32" y="34" font-size="18" fill="#1b6e66" font-weight="600" text-anchor="start">微课堂 / 学习流程</text>
+    <text x="1408" y="34" font-size="17" fill="#596b64" font-weight="400" text-anchor="end">示例主题：会议纪要 Skill · 功能示意</text>
+    <text x="32" y="82" font-size="36" fill="#202b29" font-weight="600" text-anchor="start">一节微课堂里，怎样把抽象概念学明白</text>
+    <text x="32" y="116" font-size="21" fill="#596b64" font-weight="400" text-anchor="start">图文课堂：把阅读、看图、答题和追问放在一起，突出实际学习体验。</text>
+    <rect x="32" y="144" width="316" height="180" rx="18" fill="#fff" stroke="#dce5df" />
+    <circle cx="68" cy="180" r="17" fill="#1b6e66" stroke="none" stroke-width="1" />
+    <text x="68" y="187" font-size="21" fill="#fff" font-weight="600" text-anchor="middle">1</text>
+    <text x="98" y="189" font-size="27" fill="#202b29" font-weight="600" text-anchor="start">添加主题</text>
+    <text x="56" y="227" font-size="22" fill="#202b29" font-weight="400" text-anchor="start">“我想学会做一个</text>
+    <text x="56" y="259" font-size="22" fill="#202b29" font-weight="400" text-anchor="start">整理会议纪要的 Skill。”</text>
+    <text x="56" y="302" font-size="19" fill="#1b6e66" font-weight="400" text-anchor="start">先聊清用途与已有基础</text>
+    <rect x="32" y="344" width="316" height="194" rx="18" fill="#fff" stroke="#dce5df" />
+    <circle cx="68" cy="380" r="17" fill="#1b6e66" stroke="none" stroke-width="1" />
+    <text x="68" y="387" font-size="21" fill="#fff" font-weight="600" text-anchor="middle">2</text>
+    <text x="98" y="389" font-size="27" fill="#202b29" font-weight="600" text-anchor="start">确认内容</text>
+    <text x="56" y="422" font-size="22" fill="#596b64" font-weight="400" text-anchor="start">明确用途</text>
+    <path d="M73 432L73 453" fill="none" stroke="#1b6e66" stroke-width="2" stroke-linecap="round" marker-end="url(#arrow)" />
+    <rect x="56" y="462" width="268" height="40" rx="20.0" fill="#1b6e66" stroke="none" />
+    <text x="190.0" y="489.14" font-size="21" fill="#fff" font-weight="500" text-anchor="middle">这一节：写好触发条件</text>
+    <text x="56" y="525" font-size="18" fill="#596b64" font-weight="400" text-anchor="start">范围确认后，摸底或直接学</text>
+    <rect x="32" y="558" width="316" height="288" rx="18" fill="#fff" stroke="#dce5df" />
+    <circle cx="68" cy="594" r="17" fill="#1b6e66" stroke="none" stroke-width="1" />
+    <text x="68" y="601" font-size="21" fill="#fff" font-weight="600" text-anchor="middle">4</text>
+    <text x="98" y="603" font-size="27" fill="#202b29" font-weight="600" text-anchor="start">复习＋实践</text>
+    <text x="56" y="640" font-size="21" fill="#202b29" font-weight="400" text-anchor="start">离开讲解后，再试着判断：</text>
+    <text x="56" y="671" font-size="21" fill="#202b29" font-weight="400" text-anchor="start">遇到什么任务该用它？</text>
+    <path d="M56 696L324 696" fill="none" stroke="#dce5df" stroke-width="2" stroke-linecap="round" />
+    <rect x="56" y="716" width="116" height="34" rx="17.0" fill="#edf4ef" stroke="none" />
+    <text x="114.0" y="739.8" font-size="20" fill="#1b6e66" font-weight="500" text-anchor="middle">作答反馈</text>
+    <path d="M178 733L195 733" fill="none" stroke="#1b6e66" stroke-width="2" stroke-linecap="round" marker-end="url(#arrow)" />
+    <rect x="202" y="716" width="122" height="34" rx="17.0" fill="#edf4ef" stroke="none" />
+    <text x="263.0" y="739.8" font-size="20" fill="#1b6e66" font-weight="500" text-anchor="middle">掌握自评</text>
+    <text x="56" y="785" font-size="20" fill="#596b64" font-weight="400" text-anchor="start">需巩固的内容继续练习；</text>
+    <text x="56" y="815" font-size="20" fill="#596b64" font-weight="400" text-anchor="start">后续安排由复习强度决定。</text>
+    <rect x="372" y="144" width="1036" height="702" rx="18" fill="#fff" stroke="#dce5df" />
+    <circle cx="408" cy="180" r="17" fill="#1b6e66" stroke="none" stroke-width="1" />
+    <text x="408" y="187" font-size="21" fill="#fff" font-weight="600" text-anchor="middle">3</text>
+    <text x="438" y="189" font-size="27" fill="#202b29" font-weight="600" text-anchor="start">正式学习：把一个知识点讲清楚</text>
+    <text x="1384" y="187" font-size="18" fill="#596b64" font-weight="400" text-anchor="end">约 10 分钟的一节 · 内容示例</text>
+    <path d="M396 208L1384 208" fill="none" stroke="#dce5df" stroke-width="2" stroke-linecap="round" />
+    <text x="396" y="244" font-size="28" fill="#202b29" font-weight="600" text-anchor="start">触发条件，就是给 Skill 画出使用边界。</text>
+    <text x="396" y="278" font-size="22" fill="#596b64" font-weight="400" text-anchor="start">先看例子，再看图，最后做一道小题。</text>
+    <rect x="396" y="304" width="652" height="246" rx="14" fill="#edf4ef" stroke="none" />
+    <text x="420" y="340" font-size="22" fill="#1b6e66" font-weight="600" text-anchor="start">什么情况下，用“会议纪要 Skill”？</text>
+    <rect x="420" y="368" width="210" height="148" rx="10" fill="#fff" stroke="none" />
+    <text x="440" y="400" font-size="19" fill="#596b64" font-weight="400" text-anchor="start">用户提供的材料</text>
+    <path d="M440 417L610 417" fill="none" stroke="#dce5df" stroke-width="2" stroke-linecap="round" />
+    <text x="440" y="448" font-size="21" fill="#202b29" font-weight="400" text-anchor="start">会议记录：</text>
+    <text x="440" y="476" font-size="21" fill="#202b29" font-weight="400" text-anchor="start">周五发布新版；</text>
+    <text x="440" y="504" font-size="21" fill="#202b29" font-weight="400" text-anchor="start">小李负责验证。</text>
+    <path d="M644 404L686 404" fill="none" stroke="#1b6e66" stroke-width="2" stroke-linecap="round" marker-end="url(#arrow)" />
+    <text x="674" y="380" font-size="18" fill="#1b6e66" font-weight="400" text-anchor="start">有记录，要纪要</text>
+    <rect x="706" y="386" width="314" height="48" rx="10" fill="#1b6e66" stroke="none" />
+    <text x="863" y="418" font-size="22" fill="#fff" font-weight="500" text-anchor="middle">使用 → 提炼决策与待办</text>
+    <path d="M644 488L686 488" fill="none" stroke="#1b6e66" stroke-width="2" stroke-linecap="round" marker-end="url(#arrow)" />
+    <text x="674" y="467" font-size="18" fill="#596b64" font-weight="400" text-anchor="start">只想闲聊、问天气</text>
+    <rect x="706" y="474" width="314" height="42" rx="10" fill="#fff" stroke="#dce5df" />
+    <text x="863" y="503" font-size="21" fill="#596b64" font-weight="400" text-anchor="middle">不使用这个 Skill</text>
+    <text x="396" y="589" font-size="22" fill="#202b29" font-weight="600" text-anchor="start">写成一句规则</text>
+    <rect x="396" y="608" width="652" height="58" rx="10" fill="#f6f5ed" stroke="none" />
+    <text x="416" y="645" font-size="23" fill="#202b29" font-weight="400" text-anchor="start">“收到会议记录，且需整理决策与待办时使用。”</text>
+    <text x="396" y="706" font-size="23" fill="#202b29" font-weight="500" text-anchor="start">当场小题：只有“需要帮助时使用”，够清楚吗？</text>
+    <rect x="396" y="726" width="160" height="42" rx="21.0" fill="#edf4ef" stroke="none" />
+    <text x="476.0" y="754.14" font-size="21" fill="#596b64" font-weight="500" text-anchor="middle">够清楚</text>
+    <rect x="574" y="726" width="160" height="42" rx="21.0" fill="#1b6e66" stroke="none" />
+    <text x="654.0" y="754.14" font-size="21" fill="#fff" font-weight="500" text-anchor="middle">还不够</text>
+    <text x="396" y="811" font-size="22" fill="#1b6e66" font-weight="400" text-anchor="start">反馈：还缺输入材料和要完成的具体任务。</text>
+    <rect x="1072" y="304" width="312" height="514" rx="14" fill="#f8faf7" stroke="#dce5df" />
+    <text x="1092" y="343" font-size="23" fill="#202b29" font-weight="600" text-anchor="start">读到哪里，问到哪里</text>
+    <rect x="1092" y="362" width="118" height="34" rx="17.0" fill="#edf4ef" stroke="none" />
+    <text x="1151.0" y="385.12" font-size="18" fill="#1b6e66" font-weight="500" text-anchor="middle">选中提问</text>
+    <rect x="1092" y="415" width="272" height="78" rx="12" fill="#edf4ef" stroke="none" />
+    <text x="1110" y="447" font-size="21" fill="#202b29" font-weight="400" text-anchor="start">“没有会议记录时，</text>
+    <text x="1110" y="476" font-size="21" fill="#202b29" font-weight="400" text-anchor="start">也能用这个 Skill 吗？”</text>
+    <text x="1092" y="534" font-size="20" fill="#1b6e66" font-weight="500" text-anchor="start">针对这段内容继续解释</text>
+    <text x="1092" y="574" font-size="20" fill="#202b29" font-weight="400" text-anchor="start">这里约定先有会议记录，</text>
+    <text x="1092" y="606" font-size="20" fill="#202b29" font-weight="400" text-anchor="start">再提炼决策和待办。</text>
+    <text x="1092" y="638" font-size="20" fill="#202b29" font-weight="400" text-anchor="start" />
+    <text x="1092" y="670" font-size="20" fill="#202b29" font-weight="400" text-anchor="start">如果只有一个模糊想法，</text>
+    <text x="1092" y="702" font-size="20" fill="#202b29" font-weight="400" text-anchor="start">先补充材料，再用它整理。</text>
+    <path d="M1092 735L1364 735" fill="none" stroke="#dce5df" stroke-width="2" stroke-linecap="round" />
+    <text x="1092" y="771" font-size="20" fill="#1b6e66" font-weight="400" text-anchor="start">讲解、图解、练习、追问</text>
+    <text x="1092" y="800" font-size="19" fill="#596b64" font-weight="400" text-anchor="start">围绕同一个知识点展开</text>
+    <path d="M32 868L1408 868" fill="none" stroke="#dce5df" stroke-width="2" stroke-linecap="round" />
+    <text x="32" y="898" font-size="18" fill="#596b64" font-weight="400" text-anchor="start">示例学习内容；实际课程按你的目标、基础和偏好生成。</text>
+  </g>
+</svg>

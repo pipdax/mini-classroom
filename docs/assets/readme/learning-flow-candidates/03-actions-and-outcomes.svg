@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900" role="img" aria-labelledby="title desc">
+  <title id="title">每走一步，都知道自己做了什么、得到了什么</title>
+  <desc id="desc">动作与收获：把学习流程拆成可检查的输入、支持和结果，突出每一步的作用。。以会议纪要 Skill 为虚构学习案例，内容与界面均为功能示意，不是实际截图。复习受作答、自评和复习强度设置影响。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 0L10 5L0 10Z" fill="#1b6e66" />
+    </marker>
+  </defs>
+  <g font-family="PingFang SC, Microsoft YaHei, sans-serif">
+    <rect x="0" y="0" width="1440" height="900" rx="22" fill="#f4f6f2" stroke="none" />
+    <text x="32" y="34" font-size="18" fill="#1b6e66" font-weight="600" text-anchor="start">微课堂 / 学习流程</text>
+    <text x="1408" y="34" font-size="17" fill="#596b64" font-weight="400" text-anchor="end">示例主题：会议纪要 Skill · 功能示意</text>
+    <text x="32" y="82" font-size="36" fill="#202b29" font-weight="600" text-anchor="start">每走一步，都知道自己做了什么、得到了什么</text>
+    <text x="32" y="116" font-size="21" fill="#596b64" font-weight="400" text-anchor="start">动作与收获：把学习流程拆成可检查的输入、支持和结果，突出每一步的作用。</text>
+    <text x="250" y="165" font-size="21" fill="#596b64" font-weight="500" text-anchor="start">你做的事</text>
+    <text x="686" y="165" font-size="21" fill="#596b64" font-weight="500" text-anchor="start">课堂怎样帮你</text>
+    <text x="1090" y="165" font-size="21" fill="#596b64" font-weight="500" text-anchor="start">这一阶段留下什么</text>
+    <rect x="32" y="188" width="1376" height="144" rx="14" fill="#fff" stroke="#dce5df" />
+    <circle cx="72" cy="234" r="20" fill="#1b6e66" stroke="none" stroke-width="1" />
+    <text x="72" y="242" font-size="23" fill="#fff" font-weight="600" text-anchor="middle">1</text>
+    <text x="110" y="242" font-size="24" fill="#202b29" font-weight="600" text-anchor="start">添加主题</text>
+    <path d="M232 208L232 312" fill="none" stroke="#dce5df" stroke-width="2" stroke-linecap="round" />
+    <path d="M656 208L656 312" fill="none" stroke="#dce5df" stroke-width="2" stroke-linecap="round" />
+    <path d="M1060 208L1060 312" fill="none" stroke="#dce5df" stroke-width="2" stroke-linecap="round" />
+    <rect x="32" y="350" width="1376" height="144" rx="14" fill="#fff" stroke="#dce5df" />
+    <circle cx="72" cy="396" r="20" fill="#1b6e66" stroke="none" stroke-width="1" />
+    <text x="72" y="404" font-size="23" fill="#fff" font-weight="600" text-anchor="middle">2</text>
+    <text x="110" y="404" font-size="24" fill="#202b29" font-weight="600" text-anchor="start">确认内容</text>
+    <path d="M232 370L232 474" fill="none" stroke="#dce5df" stroke-width="2" stroke-linecap="round" />
+    <path d="M656 370L656 474" fill="none" stroke="#dce5df" stroke-width="2" stroke-linecap="round" />
+    <path d="M1060 370L1060 474" fill="none" stroke="#dce5df" stroke-width="2" stroke-linecap="round" />
+    <rect x="32" y="512" width="1376" height="144" rx="14" fill="#fff" stroke="#dce5df" />
+    <circle cx="72" cy="558" r="20" fill="#1b6e66" stroke="none" stroke-width="1" />
+    <text x="72" y="566" font-size="23" fill="#fff" font-weight="600" text-anchor="middle">3</text>
+    <text x="110" y="566" font-size="24" fill="#202b29" font-weight="600" text-anchor="start">正式学习</text>
+    <path d="M232 532L232 636" fill="none" stroke="#dce5df" stroke-width="2" stroke-linecap="round" />
+    <path d="M656 532L656 636" fill="none" stroke="#dce5df" stroke-width="2" stroke-linecap="round" />
+    <path d="M1060 532L1060 636" fill="none" stroke="#dce5df" stroke-width="2" stroke-linecap="round" />
+    <rect x="32" y="674" width="1376" height="144" rx="14" fill="#fff" stroke="#dce5df" />
+    <circle cx="72" cy="720" r="20" fill="#1b6e66" stroke="none" stroke-width="1" />
+    <text x="72" y="728" font-size="23" fill="#fff" font-weight="600" text-anchor="middle">4</text>
+    <text x="110" y="728" font-size="24" fill="#202b29" font-weight="600" text-anchor="start">复习＋实践</text>
+    <path d="M232 694L232 798" fill="none" stroke="#dce5df" stroke-width="2" stroke-linecap="round" />
+    <path d="M656 694L656 798" fill="none" stroke="#dce5df" stroke-width="2" stroke-linecap="round" />
+    <path d="M1060 694L1060 798" fill="none" stroke="#dce5df" stroke-width="2" stroke-linecap="round" />
+    <text x="252" y="231" font-size="22" fill="#202b29" font-weight="400" text-anchor="start">“我想做一个会议纪要 Skill。”</text>
+    <text x="252" y="265" font-size="22" fill="#202b29" font-weight="400" text-anchor="start">补充：会用 AI，还没写过 Skill。</text>
+    <rect x="252" y="284" width="172" height="30" rx="15.0" fill="#edf4ef" stroke="none" />
+    <text x="338.0" y="305.12" font-size="18" fill="#1b6e66" font-weight="500" text-anchor="middle">也可附上图片</text>
+    <text x="682" y="229" font-size="22" fill="#202b29" font-weight="400" text-anchor="start">聊清用途、基础和范围</text>
+    <text x="682" y="263" font-size="22" fill="#202b29" font-weight="400" text-anchor="start">把“想学什么”变成具体目标</text>
+    <text x="682" y="307" font-size="19" fill="#1b6e66" font-weight="400" text-anchor="start">用途？   已会什么？   学到哪里？</text>
+    <text x="1084" y="231" font-size="23" fill="#1b6e66" font-weight="500" text-anchor="start">一份明确的学习目标</text>
+    <text x="1084" y="267" font-size="23" fill="#1b6e66" font-weight="500" text-anchor="start">知道为什么学、先学什么</text>
+    <text x="252" y="393" font-size="22" fill="#202b29" font-weight="400" text-anchor="start">检查学习范围</text>
+    <text x="252" y="427" font-size="22" fill="#202b29" font-weight="400" text-anchor="start">可调整后确认，摸底也可跳过</text>
+    <text x="252" y="470" font-size="19" fill="#596b64" font-weight="400" text-anchor="start">先确定起点，再进入课堂</text>
+    <rect x="682" y="380" width="104" height="40" rx="20.0" fill="#edf4ef" stroke="none" />
+    <text x="734.0" y="407.48" font-size="22" fill="#1b6e66" font-weight="500" text-anchor="middle">用途</text>
+    <rect x="804" y="380" width="104" height="40" rx="20.0" fill="#1b6e66" stroke="none" />
+    <text x="856.0" y="407.48" font-size="22" fill="#fff" font-weight="500" text-anchor="middle">触发</text>
+    <rect x="926" y="380" width="104" height="40" rx="20.0" fill="#edf4ef" stroke="none" />
+    <text x="978.0" y="407.48" font-size="22" fill="#1b6e66" font-weight="500" text-anchor="middle">输出</text>
+    <path d="M788 400L799 400" fill="none" stroke="#1b6e66" stroke-width="2" stroke-linecap="round" marker-end="url(#arrow)" />
+    <path d="M910 400L921 400" fill="none" stroke="#1b6e66" stroke-width="2" stroke-linecap="round" marker-end="url(#arrow)" />
+    <text x="682" y="452" font-size="21" fill="#202b29" font-weight="400" text-anchor="start">大目标拆成小知识点</text>
+    <text x="682" y="481" font-size="21" fill="#202b29" font-weight="400" text-anchor="start">每次只推进当前这一小步</text>
+    <text x="1084" y="393" font-size="23" fill="#1b6e66" font-weight="500" text-anchor="start">可逐步学习的内容</text>
+    <text x="1084" y="429" font-size="23" fill="#1b6e66" font-weight="500" text-anchor="start">明确这次范围与学习起点</text>
+    <text x="252" y="555" font-size="22" fill="#202b29" font-weight="400" text-anchor="start">看讲解和图解，做当场小题</text>
+    <text x="252" y="589" font-size="22" fill="#202b29" font-weight="400" text-anchor="start">不懂就选中内容追问</text>
+    <text x="252" y="632" font-size="19" fill="#596b64" font-weight="400" text-anchor="start">本节示例：怎样写清触发条件</text>
+    <rect x="682" y="534" width="352" height="88" rx="9" fill="#edf4ef" stroke="none" />
+    <text x="858" y="568" font-size="23" fill="#202b29" font-weight="500" text-anchor="middle">会议记录 ＋ 整理需求</text>
+    <path d="M858 580L858 596" fill="none" stroke="#1b6e66" stroke-width="2" stroke-linecap="round" marker-end="url(#arrow)" />
+    <text x="858" y="617" font-size="21" fill="#1b6e66" font-weight="500" text-anchor="middle">使用会议纪要 Skill</text>
+    <text x="682" y="646" font-size="19" fill="#596b64" font-weight="400" text-anchor="start">用例子、图解和问答解释同一件事</text>
+    <text x="1084" y="555" font-size="23" fill="#1b6e66" font-weight="500" text-anchor="start">形成可以复述的理解</text>
+    <text x="1084" y="591" font-size="23" fill="#1b6e66" font-weight="500" text-anchor="start">用小题检验是否看懂</text>
+    <text x="252" y="717" font-size="22" fill="#202b29" font-weight="400" text-anchor="start">作答、查看反馈，答对后自评</text>
+    <text x="252" y="751" font-size="22" fill="#202b29" font-weight="400" text-anchor="start">判错可申诉，没懂可重新学习</text>
+    <text x="252" y="794" font-size="19" fill="#596b64" font-weight="400" text-anchor="start">记录保留，之后可以回看</text>
+    <text x="682" y="709" font-size="20" fill="#986b22" font-weight="500" text-anchor="start">需要巩固</text>
+    <path d="M792 704L829 704" fill="none" stroke="#1b6e66" stroke-width="2" stroke-linecap="round" marker-end="url(#arrow)" />
+    <text x="846" y="711" font-size="20" fill="#202b29" font-weight="400" text-anchor="start">继续讲清楚、再练习</text>
+    <text x="682" y="748" font-size="20" fill="#1b6e66" font-weight="500" text-anchor="start">掌握更稳</text>
+    <path d="M792 743L829 743" fill="none" stroke="#1b6e66" stroke-width="2" stroke-linecap="round" marker-end="url(#arrow)" />
+    <text x="846" y="750" font-size="20" fill="#202b29" font-weight="400" text-anchor="start">按复习强度安排后续</text>
+    <text x="682" y="794" font-size="19" fill="#596b64" font-weight="400" text-anchor="start">作答 ＋ 自评 ＋ 设置，共同决定安排</text>
+    <text x="1084" y="717" font-size="23" fill="#1b6e66" font-weight="500" text-anchor="start">可回看的作答与反馈</text>
+    <text x="1084" y="753" font-size="23" fill="#1b6e66" font-weight="500" text-anchor="start">符合自己节奏的后续安排</text>
+    <path d="M32 848L1408 848" fill="none" stroke="#dce5df" stroke-width="2" stroke-linecap="round" />
+    <text x="32" y="878" font-size="18" fill="#596b64" font-weight="400" text-anchor="start">用当场小题检查理解，用后续反馈找到需要继续学习的内容。</text>
+  </g>
+</svg>

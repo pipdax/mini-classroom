@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="270" viewBox="0 0 1200 270" role="img" aria-labelledby="title desc">
+  <title id="title">把课堂调成自己的节奏</title>
+  <desc id="desc">功能示意。每节可选 5、10、15、20 分钟；复习强度有不复习、低、高三档，主题可单独设置；教程与配图各有可编辑的引导词。</desc>
+  <defs>
+    <style>
+      text { font-family: "PingFang SC", "Microsoft YaHei", sans-serif; fill: #1f201d; }
+      .heading { font-size: 24px; font-weight: 600; }
+      .body { font-size: 20px; }
+      .small { font-size: 17px; fill: #5e605b; }
+      .white { fill: #fff; }
+    </style>
+  </defs>
+  <rect width="1200" height="270" rx="18" fill="#f2f5f2"/>
+  <text x="24" y="30" class="small">按自己的时间与理解方式学习</text>
+  <text x="1176" y="30" class="small" text-anchor="end">功能示意</text>
+  <g transform="translate(24 50)">
+    <rect width="368" height="196" rx="12" fill="#fff"/>
+    <text x="20" y="37" class="heading">每次学多久</text>
+    <text x="20" y="69" class="small">一节的时长</text>
+    <rect x="20" y="86" width="328" height="46" rx="23" fill="#f2f5f2"/>
+    <rect x="100" y="86" width="82" height="46" rx="23" fill="#1b6e66"/>
+    <text x="61" y="116" class="body" text-anchor="middle">5</text>
+    <text x="141" y="116" class="body white" text-anchor="middle">10</text>
+    <text x="223" y="116" class="body" text-anchor="middle">15</text>
+    <text x="305" y="116" class="body" text-anchor="middle">20</text>
+    <text x="20" y="170" class="small">分钟 · 还可设置新学数量与提醒</text>
+  </g>
+  <g transform="translate(416 50)">
+    <rect width="368" height="196" rx="12" fill="#fff"/>
+    <text x="20" y="37" class="heading">复习到什么程度</text>
+    <text x="20" y="69" class="small">复习强度</text>
+    <rect x="20" y="86" width="328" height="46" rx="23" fill="#f2f5f2"/>
+    <rect x="129" y="86" width="110" height="46" rx="23" fill="#1b6e66"/>
+    <text x="75" y="116" class="body" text-anchor="middle">不复习</text>
+    <text x="184" y="116" class="body white" text-anchor="middle">低</text>
+    <text x="293" y="116" class="body" text-anchor="middle">高</text>
+    <text x="20" y="170" class="small">全局设置，也能为主题单独选择</text>
+  </g>
+  <g transform="translate(808 50)">
+    <rect width="368" height="196" rx="12" fill="#fff"/>
+    <text x="20" y="37" class="heading">怎样讲，怎样画</text>
+    <rect x="20" y="56" width="328" height="53" rx="8" fill="#f2f5f2"/>
+    <text x="32" y="78" class="small">教程引导词 · 示例</text>
+    <text x="32" y="101" class="body">先举例，再解释原理</text>
+    <rect x="20" y="119" width="328" height="53" rx="8" fill="#f2f5f2"/>
+    <text x="32" y="141" class="small">配图引导词 · 示例</text>
+    <text x="32" y="164" class="body">用流程图讲清步骤</text>
+  </g>
+</svg>

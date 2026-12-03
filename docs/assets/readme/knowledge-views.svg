@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="326" viewBox="0 0 1200 326" role="img" aria-labelledby="title desc">
+  <title id="title">同一份知识，三种查看方式</title>
+  <desc id="desc">功能示意。认知地图按知识点展示掌握阶段和下一步；认知星图按领域与联系组织知识；速查表用关键词找回已学要点。</desc>
+  <defs>
+    <style>
+      text { font-family: "PingFang SC", "Microsoft YaHei", sans-serif; fill: #1f201d; }
+      .heading { font-size: 24px; font-weight: 600; }
+      .body { font-size: 20px; }
+      .small { font-size: 17px; fill: #5e605b; }
+      .accent { fill: #1b6e66; }
+    </style>
+  </defs>
+  <rect width="1200" height="326" rx="18" fill="#f2f5f2"/>
+  <text x="24" y="30" class="small">看进度 · 看关系 · 查要点</text>
+  <text x="1176" y="30" class="small" text-anchor="end">功能示意</text>
+  <g transform="translate(24 50)">
+    <rect width="368" height="252" rx="12" fill="#fff"/>
+    <text x="20" y="37" class="heading">认知地图</text>
+    <text x="20" y="67" class="small">我学到哪了？</text>
+    <rect x="20" y="87" width="328" height="40" rx="7" fill="#f2f5f2"/>
+    <circle cx="38" cy="107" r="5" fill="#1b6e66"/>
+    <text x="53" y="114" class="body">明确用途</text>
+    <text x="332" y="114" class="small accent" text-anchor="end">保持</text>
+    <rect x="20" y="135" width="328" height="40" rx="7" fill="#f2f5f2"/>
+    <circle cx="38" cy="155" r="5" fill="#7dbcb2"/>
+    <text x="53" y="162" class="body">触发条件</text>
+    <text x="332" y="162" class="small accent" text-anchor="end">待复习</text>
+    <rect x="20" y="183" width="328" height="40" rx="7" fill="#f2f5f2"/>
+    <circle cx="38" cy="203" r="5" fill="#d3d8d2"/>
+    <text x="53" y="210" class="body">输出格式</text>
+    <text x="332" y="210" class="small" text-anchor="end">下一步可学</text>
+  </g>
+  <g transform="translate(416 50)">
+    <rect width="368" height="252" rx="12" fill="#fff"/>
+    <text x="20" y="37" class="heading">认知星图</text>
+    <text x="20" y="67" class="small">这些知识怎样联系？</text>
+    <ellipse cx="119" cy="167" rx="99" ry="62" fill="#edf4f1"/>
+    <ellipse cx="279" cy="153" rx="67" ry="75" fill="#f2f5f2"/>
+    <g fill="none" stroke="#7dbcb2" stroke-width="2">
+      <path d="M81 171L166 144L149 205M166 144L259 118L290 187M81 171L149 205"/>
+      <path d="M149 205L290 187" stroke-dasharray="5 5"/>
+    </g>
+    <g fill="#1b6e66" stroke="#fff" stroke-width="3">
+      <circle cx="81" cy="171" r="10"/>
+      <circle cx="166" cy="144" r="10"/>
+      <circle cx="149" cy="205" r="10" fill="#7dbcb2"/>
+      <circle cx="259" cy="118" r="10"/>
+      <circle cx="290" cy="187" r="10" fill="#7dbcb2"/>
+    </g>
+    <text x="51" y="144" class="small">用途</text>
+    <text x="135" y="122" class="small">触发</text>
+    <text x="100" y="237" class="small">Skill 编写</text>
+    <text x="249" y="235" class="small">写作</text>
+    <text x="275" y="114" class="small">摘要</text>
+    <text x="250" y="172" class="small">结构</text>
+  </g>
+  <g transform="translate(808 50)">
+    <rect width="368" height="252" rx="12" fill="#fff"/>
+    <text x="20" y="37" class="heading">速查表</text>
+    <text x="20" y="67" class="small">需要用时，快速找回来</text>
+    <rect x="20" y="85" width="328" height="38" rx="8" fill="#f2f5f2"/>
+    <circle cx="39" cy="102" r="7" fill="none" stroke="#5e605b" stroke-width="2"/>
+    <path d="M44 108l5 5" stroke="#5e605b" stroke-width="2"/>
+    <text x="61" y="111" class="body">触发条件</text>
+    <text x="20" y="160" class="body accent">写清“何时使用”</text>
+    <text x="20" y="190" class="body">场景 ＋ 输入 ＋ 预期结果</text>
+    <path d="M20 207h328" stroke="#e6e9e5"/>
+    <text x="20" y="233" class="small">按主题与分组查阅已学要点</text>
+  </g>
+</svg>

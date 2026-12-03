@@ -90,7 +90,7 @@ const TimeZoneQuery = z.object({ timeZone: z.string().min(1) });
 const DayParam = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, '日期格式应为 YYYY-MM-DD');
 const SettingsPatch = UserSettingsSchema.partial().extend({ applyToCurrentSession: z.boolean().optional() })
   .refine((patch) => !patch.applyToCurrentSession || patch.reviewIntensity !== undefined, '修改本次课程时请指定复习强度');
-const AiTestBody = z.object({ target: z.enum(['text', 'image']), patch: AiSettingsPatchSchema.default({}) });
+const AiConnectionBody = z.object({ target: z.enum(['text', 'image']), patch: AiSettingsPatchSchema.default({}) });
 
 /** 组装 HTTP 应用；依赖由调用方注入，便于测试。 */
 export function createApp({ services, clock, frontendUrl, webRoot }: AppDeps) {
@@ -297,8 +297,12 @@ export function createApp({ services, clock, frontendUrl, webRoot }: AppDeps) {
   });
   app.get('/api/settings/ai', (c) => c.json(preferences.getAiSettings()));
   app.put('/api/settings/ai', async (c) => c.json(preferences.updateAiSettings(await body(c, AiSettingsPatchSchema), clock())));
+  app.post('/api/settings/ai/models', async (c) => {
+    const { target, patch } = await body(c, AiConnectionBody);
+    return c.json(await preferences.listAiModels(target, patch));
+  });
   app.post('/api/settings/ai/test', async (c) => {
-    const { target, patch } = await body(c, AiTestBody);
+    const { target, patch } = await body(c, AiConnectionBody);
     return c.json(await preferences.testAi(target, patch));
   });
   app.get('/api/today', (c) => c.json(preferences.today(clock(), TimeZoneQuery.parse(c.req.query()).timeZone)));

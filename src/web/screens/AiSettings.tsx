@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { type AiSettingsPatch, type AiSettingsView, type AiTestResult, api } from '../api';
 import { Section } from '../components/SettingsSection';
 import { SelectField } from '../components/SelectField';
+import { ModelNameField } from '../components/ModelNameField';
 import { useResource } from '../hooks';
 
 type TextView = AiSettingsView['text'];
@@ -29,7 +30,7 @@ export function AiSettings() {
         <TextForm value={view.text} onSaved={setView} />
       </Section>
       <Section title="画图模型" description="根据讲解内容生成配图，帮助理解概念、过程和关系。可选；留空也能使用文字讲解和基础图解。">
-        <ImageForm value={view.image} textBaseUrl={view.text.baseUrl} onSaved={setView} />
+        <ImageForm value={view.image} text={view.text} onSaved={setView} />
       </Section>
     </>
   );
@@ -121,14 +122,10 @@ function TextForm({ value, onSaved }: { value: TextView; onSaved: (view: AiSetti
   return (
     <>
       <div className="settings-field-grid">
-        <label className="field">
+        <label className="field settings-field-wide">
           <span className="label">接口格式</span>
           <SelectField label="接口格式" value={draft.provider} onChange={(provider) => set({ provider })}
             options={(Object.keys(PROVIDER_LABEL) as TextView['provider'][]).map((provider) => ({ value: provider, label: PROVIDER_LABEL[provider] }))} />
-        </label>
-        <label className="field">
-          <span className="label">模型名称</span>
-          <input className="input" value={draft.model} onChange={(e) => set({ model: e.target.value })} placeholder="例如 gpt-5.6-sol" />
         </label>
         <label className="field settings-field-wide">
           <span className="label">接口地址</span>
@@ -136,6 +133,8 @@ function TextForm({ value, onSaved }: { value: TextView; onSaved: (view: AiSetti
           {!compatible && <span className="hint">走代理时填代理地址。</span>}
         </label>
         <KeyField hint={value.apiKeyHint} value={apiKey} onChange={setApiKey} />
+        <ModelNameField target="text" provider={draft.provider} baseUrl={draft.baseUrl} apiKey={apiKey} savedKeyHint={value.apiKeyHint}
+          value={draft.model} onChange={(model) => set({ model })} placeholder="选择或输入模型名称" />
         <label className="field">
           <span className="label">推理强度</span>
           <SelectField label="推理强度" value={draft.reasoningEffort} onChange={(reasoningEffort) => set({ reasoningEffort })}
@@ -157,11 +156,12 @@ function TextForm({ value, onSaved }: { value: TextView; onSaved: (view: AiSetti
   );
 }
 
-function ImageForm({ value, textBaseUrl, onSaved }: { value: ImageView; textBaseUrl: string; onSaved: (view: AiSettingsView) => void }) {
+function ImageForm({ value, text, onSaved }: { value: ImageView; text: TextView; onSaved: (view: AiSettingsView) => void }) {
   const [draft, setDraft] = useState({ model: value.model, baseUrl: value.baseUrl });
   const [apiKey, setApiKey] = useState('');
   const set = (patch: Partial<typeof draft>) => setDraft((d) => ({ ...d, ...patch }));
   const dirty = apiKey !== '' || draft.model !== value.model || draft.baseUrl !== value.baseUrl;
+  const textBaseUrl = text.provider === 'openai-compatible' ? text.baseUrl : '';
   const { actions } = useAiForm('image', () => ({ image: { ...draft, ...(apiKey ? { apiKey } : {}) } }), (view) => {
     setApiKey('');
     onSaved(view);
@@ -170,15 +170,13 @@ function ImageForm({ value, textBaseUrl, onSaved }: { value: ImageView; textBase
   return (
     <>
       <div className="settings-field-grid">
-        <label className="field">
-          <span className="label">模型名称</span>
-          <input className="input" value={draft.model} onChange={(e) => set({ model: e.target.value })} placeholder="例如 gpt-image-2；留空表示不画插画" />
-        </label>
-        <KeyField hint={value.apiKeyHint} value={apiKey} onChange={setApiKey} fallback="留空沿用文本模型的密钥" />
         <label className="field settings-field-wide">
           <span className="label">接口地址</span>
           <input className="input" value={draft.baseUrl} onChange={(e) => set({ baseUrl: e.target.value })} placeholder={textBaseUrl ? `留空沿用文本模型：${textBaseUrl}` : '例如 http://localhost:8317/v1'} />
         </label>
+        <KeyField hint={value.apiKeyHint} value={apiKey} onChange={setApiKey} fallback="留空沿用文本模型的密钥" />
+        <ModelNameField target="image" provider="openai-compatible" baseUrl={draft.baseUrl || textBaseUrl} apiKey={apiKey} savedKeyHint={value.apiKeyHint || text.apiKeyHint}
+          value={draft.model} onChange={(model) => set({ model })} placeholder="选择或输入；留空表示不画插画" />
       </div>
       {actions(dirty)}
     </>

@@ -199,6 +199,14 @@ a.row-card:hover, button.row-card:hover { border-color: var(--control); }
 .dropdown-check svg { display: block; width: 16px; height: 16px; }
 .dropdown-empty { padding: 14px 16px; color: var(--muted); font-size: var(--fs-small); }
 .dropdown-list:empty { display: none; }
+.model-name-input { position: relative; }
+.model-name-input .input { padding-right: 40px; }
+.model-name-trigger { position: absolute; top: 1px; right: 1px; display: flex; align-items: center; justify-content: center; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 0 9px 9px 0; background: transparent; cursor: pointer; }
+.model-name-trigger:disabled { color: var(--faint); cursor: default; }
+.model-name-trigger[data-popup-open] svg { transform: rotate(-90deg); }
+.model-name-option { grid-template-columns: minmax(0, 1fr); }
+.model-list-retry { justify-self: start; padding: 0; border: 0; background: none; color: var(--accent); font-size: var(--fs-small); cursor: pointer; }
+.model-list-retry:disabled { color: var(--muted); cursor: default; }
 .search-option { grid-template-columns: minmax(0, 1fr); }
 .segmented { display: inline-flex; width: max-content; max-width: 100%; padding: 3px; border-radius: 999px; background: var(--active); }
 .segmented button { height: 30px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; transition: background-color var(--t-hover) ease, color var(--t-hover) ease; }

@@ -53,6 +53,7 @@ export interface SettingsSaveOptions {
 export type Today = Jsonify<ReturnType<Preferences['today']>>;
 export type AiSettingsView = Jsonify<ReturnType<Preferences['getAiSettings']>>;
 export type AiTestResult = Awaited<ReturnType<Preferences['testAi']>>;
+export type AiModelList = Awaited<ReturnType<Preferences['listAiModels']>>;
 export type { AiSettingsPatch };
 export type AskThread = Jsonify<ReturnType<Asking['listThreads']>[number]>;
 export type Ask = AskThread['asks'][number];
@@ -74,9 +75,9 @@ export function currentDevice(): 'desktop' | 'mobile' {
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
-async function request<T>(method: Method, path: string, body?: unknown): Promise<T> {
+async function request<T>(method: Method, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  const res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error((data as { error?: string }).error ?? `请求失败（${res.status}）`);
   return data as T;
@@ -175,6 +176,7 @@ export const api = {
   saveSettings: (patch: Partial<UserSettings>, options: SettingsSaveOptions = {}) => request<UserSettings>('PUT', '/api/settings', { ...patch, ...options }),
   aiSettings: () => request<AiSettingsView>('GET', '/api/settings/ai'),
   saveAiSettings: (patch: AiSettingsPatch) => request<AiSettingsView>('PUT', '/api/settings/ai', patch),
+  aiModels: (target: 'text' | 'image', patch: AiSettingsPatch, signal?: AbortSignal) => request<AiModelList>('POST', '/api/settings/ai/models', { target, patch }, signal),
   testAi: (target: 'text' | 'image', patch: AiSettingsPatch) => request<AiTestResult>('POST', '/api/settings/ai/test', { target, patch }),
   today: () => request<Today>('GET', `/api/today?${query({ timeZone })}`),
 };

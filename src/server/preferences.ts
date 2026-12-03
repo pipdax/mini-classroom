@@ -1,6 +1,7 @@
 import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { illustratorFromConfig, modelFromConfig } from '../ai/gateway';
+import { listModels } from '../ai/model-list';
 import { type AiSettingsPatch, mergeAiSettings, publicAiSettings, readAiSettings, writeAiSettings } from '../ai-settings';
 import { CORE_FORMS, EXPLAIN_FORMS, FORM_INFO, QUESTION_FORMS, STAGE_QUESTION_FORMS } from '../domain/forms';
 import { enqueue } from '../jobs/queue';
@@ -113,6 +114,19 @@ export function createPreferences({ db, env = process.env }: PreferencesDeps) {
     return publicAiSettings(saved);
   }
 
+  /** 获取填写中的连接对应的模型列表；未填写模型名时也可使用，密钥留空沿用已保存值。 */
+  async function listAiModels(target: 'text' | 'image', patch: AiSettingsPatch) {
+    const current = readAiSettings(db, env);
+    const text = { ...current.text, ...patch.text };
+    if (target === 'text') return listModels(text);
+    const image = { ...current.image, ...patch.image };
+    return listModels({
+      provider: 'openai-compatible',
+      baseUrl: image.baseUrl || (text.provider === 'openai-compatible' ? text.baseUrl : ''),
+      apiKey: image.apiKey || text.apiKey,
+    });
+  }
+
   /**
    * 用表单里的配置（合并到已保存的配置上，不保存）真实调用一次模型，确认能用。
    * 文本模型回一句话；画图模型画一张小图，大约要半分钟。
@@ -141,7 +155,7 @@ export function createPreferences({ db, env = process.env }: PreferencesDeps) {
     }
   }
 
-  return { getOnboarding, dismissOnboarding, getSettings, updateSettings, today, getAiSettings, updateAiSettings, testAi };
+  return { getOnboarding, dismissOnboarding, getSettings, updateSettings, today, getAiSettings, updateAiSettings, listAiModels, testAi };
 }
 
 /** 测试画图用的提示词：一张简单的小图 */

@@ -12,6 +12,7 @@ const releasesSchema = z.array(z.object({
   tag_name: z.string(),
   draft: z.boolean(),
   prerelease: z.boolean(),
+  body: z.string().nullish(),
   assets: z.array(z.object({ name: z.string(), state: z.string(), size: z.number().nonnegative() })),
 }));
 
@@ -32,6 +33,22 @@ interface AvailableUpdate {
   version: string;
   prerelease: boolean;
   url: string;
+  releaseNotes: string;
+}
+
+/** 在原生弹窗中以纯文本显示说明，限制行数和字数，保留完整的 Unicode 字符。 */
+function releaseNotesPreview(body: string): string {
+  const text = body.replace(/\r\n?/g, '\n').trim();
+  if (!text) return '此版本暂未提供更新说明。';
+  const maxLines = 12;
+  const maxCharacters = 600;
+  const lines = text.split('\n');
+  const characters = Array.from(lines.slice(0, maxLines).join('\n'));
+  const preview = characters.slice(0, maxCharacters).join('').trimEnd();
+  if (lines.length > maxLines || characters.length > maxCharacters) {
+    return `${preview}\n\n……（仅显示部分内容，完整说明请在发布页查看。）`;
+  }
+  return preview;
 }
 
 /** 按实际发布的安装包名称匹配系统与架构，不将源码或校验文件当成安装包。 */
@@ -75,6 +92,7 @@ export async function findAvailableUpdate(target: UpdateTarget, request: Request
         prerelease: release.prerelease || prerelease(version) !== null,
         // 下载入口只由固定仓库和合法版本标签组成，不打开接口返回的任意地址。
         url: `${repositoryUrl}/releases/tag/${encodeURIComponent(release.tag_name)}`,
+        releaseNotes: release.body ?? '',
       };
     }
     // 只读取下一页标记，后续请求仍发往固定仓库；整个检查共用超时。
@@ -152,7 +170,7 @@ export function createUpdateChecker(options: UpdateCheckerOptions) {
     const response = await options.showMessage({
       type: 'info', title: '微课堂有新版本',
       message: `发现微课堂 ${update.version}${update.prerelease ? '（测试版）' : ''}`,
-      detail: `当前版本：${options.currentVersion}。\n前往发布页查看更新说明，下载适合这台电脑的安装包。退出微课堂后再安装，学习记录会保留。`,
+      detail: `当前版本：${options.currentVersion}。\n\n本次更新说明：\n${releaseNotesPreview(update.releaseNotes)}\n\n选择“前往下载”可查看完整说明并下载安装包。退出微课堂后再安装，学习记录会保留。`,
       buttons: ['前往下载', '稍后提醒', '跳过此版本'], defaultId: 1, cancelId: 1, noLink: true,
     });
     if (!options.isAvailable()) return;

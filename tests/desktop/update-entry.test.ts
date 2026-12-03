@@ -29,6 +29,7 @@ vi.mock('electron', async () => {
     Menu: { buildFromTemplate: vi.fn((template: MenuItemConstructorOptions[]) => template), setApplicationMenu: vi.fn() },
     net: { fetch: vi.fn(async () => Response.json([{
       tag_name: 'v1.4.0', draft: false, prerelease: true,
+      body: '## 更新说明\n- 改善桌面学习提醒。',
       assets: ['mac-arm64.dmg', 'mac-x64.dmg', 'win-x64.exe', 'linux-amd64.deb'].map((suffix) => ({
         name: `mini-classroom-1.4.0-${suffix}`, state: 'uploaded', size: 1024,
       })),
@@ -66,7 +67,9 @@ describe('桌面公开入口的更新检查', () => {
     const electron = await import('electron');
     await import('../../src/desktop/main');
     await vi.waitFor(() => expect(electron.shell.openExternal).toHaveBeenCalledExactlyOnceWith('https://github.com/pipdax/mini-classroom/releases/tag/v1.4.0'));
-    expect(electron.dialog.showMessageBox).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ message: '发现微课堂 1.4.0（测试版）' }));
+    expect(electron.dialog.showMessageBox).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      message: '发现微课堂 1.4.0（测试版）', detail: expect.stringContaining('## 更新说明\n- 改善桌面学习提醒。'),
+    }));
     expect(setInterval).toHaveBeenCalledWith(expect.any(Function), 24 * 60 * 60 * 1000);
   });
 
@@ -85,6 +88,9 @@ describe('桌面公开入口的更新检查', () => {
     // 点击真实主进程生成的菜单回调，验证入口能够到达提醒与下载动作。
     Reflect.apply(checkUpdates.click!, undefined, []);
     await vi.waitFor(() => expect(electron.shell.openExternal).toHaveBeenCalledExactlyOnceWith('https://github.com/pipdax/mini-classroom/releases/tag/v1.4.0'));
+    expect(electron.dialog.showMessageBox).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      detail: expect.stringContaining('## 更新说明\n- 改善桌面学习提醒。'),
+    }));
   });
 
   it('版本服务失败仍打开课堂，不误报应用启动失败', async () => {

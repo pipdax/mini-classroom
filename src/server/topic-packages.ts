@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { illustrationPrompt } from '../ai/illustration-style';
 import { MAX_DOMAIN_DEPTH } from '../domain/classification';
 import { enqueue } from '../jobs/queue';
+import type { Settings } from '../settings';
 import { illustrationRefs, replaceIllustrationRefs, type LessonContent } from '../shared/content';
 import {
   MAX_TOPIC_PACKAGE_BYTES, TOPIC_PACKAGE_FORMAT, TOPIC_PACKAGE_VERSION,
@@ -13,7 +15,7 @@ import { domains, illustrations, items, knowledgePoints, memoryStates, relations
 import { LearningError } from './views';
 
 /** 按主题分享知识结构与有效首讲，导入后建立独立的学习进度。 */
-export function createTopicPackages({ db }: { db: Db }) {
+export function createTopicPackages({ db, settings }: { db: Db; settings: () => Settings }) {
   function buildPackage(topicIds: string[], now: Date): TopicPackage {
     const selected = [...new Set(TopicPackageSelectionSchema.parse({ topicIds }).topicIds)];
     const chosen = db.select().from(topics).where(inArray(topics.id, selected)).orderBy(asc(topics.createdAt), asc(topics.id)).all();
@@ -58,8 +60,12 @@ export function createTopicPackages({ db }: { db: Db }) {
       const images: PackageLesson['images'] = [];
       for (const id of refs) {
         const image = db.select().from(illustrations).where(eq(illustrations.id, id)).get();
-        if (!image || image.itemId !== first.id || image.status !== 'ready' || !image.image || !image.mediaType) {
-          throw new LearningError(`“${point.title}”的配图尚未就绪，请完成配图后再导出`, 409);
+        if (image && image.itemId !== first.id) {
+          throw new LearningError(`“${point.title}”引用了其他课程的配图，请重新生成课程后再导出`, 409);
+        }
+        if (!image || image.status !== 'ready' || !image.image?.length || !image.mediaType) {
+          images.push({ id, dataUrl: null });
+          continue;
         }
         images.push({ id, dataUrl: `data:${image.mediaType};base64,${image.image.toString('base64')}` });
       }
@@ -102,7 +108,9 @@ export function createTopicPackages({ db }: { db: Db }) {
     if (Object.keys(names).some(id => !knownTopicIds.has(id))) throw new LearningError('改名的主题不在学习包中', 400);
     const topicIdOf = new Map(topicPackage.topics.map(topic => [topic.id, randomUUID()]));
     const pointIdOf = new Map(topicPackage.points.map(point => [point.id, randomUUID()]));
+    const pointById = new Map(topicPackage.points.map(point => [point.id, point]));
     const domainIdOf = new Map(topicPackage.domains.map(domain => [domain.id, randomUUID()]));
+    const figureGuidance = settings().contentGuidance.figureGuidance;
 
     return db.transaction(tx => {
       for (const domain of topicPackage.domains) {
@@ -142,10 +150,22 @@ export function createTopicPackages({ db }: { db: Db }) {
         }).run();
         tx.update(knowledgePoints).set({ firstLessonId: id }).where(eq(knowledgePoints.id, pointId)).run();
         for (const image of lesson.images) {
+          const imageId = imageIdOf.get(image.id)!;
+          if (image.dataUrl === null) {
+            // 只用包内课程和接收者的配图偏好补图，不带走作者的私人绘图提示词。
+            const prompt = illustrationPrompt({ key: imageId, prompt: [
+              `知识点：${pointById.get(lesson.pointId)!.title}`,
+              `请为下面课程中 illustration:${imageId} 对应的位置补画一张教学配图，以该位置的图片说明为主题。`,
+              '结合课程中的概念、条件和示例组织画面；其他图片仅作上下文，不要合并重画。',
+              JSON.stringify(content),
+            ].join('\n\n') }, figureGuidance);
+            tx.insert(illustrations).values({ id: imageId, itemId: id, prompt, status: 'failed', createdAt: now }).run();
+            continue;
+          }
           const separator = image.dataUrl.indexOf(',');
           const mediaType = image.dataUrl.slice(5, image.dataUrl.indexOf(';'));
           tx.insert(illustrations).values({
-            id: imageIdOf.get(image.id)!, itemId: id, prompt: '', status: 'ready', mediaType,
+            id: imageId, itemId: id, prompt: '', status: 'ready', mediaType,
             image: Buffer.from(image.dataUrl.slice(separator + 1), 'base64'), createdAt: now,
           }).run();
         }
@@ -238,7 +258,8 @@ function previewOf(topicPackage: TopicPackage): TopicPackagePreview {
     lessonCount: topicPackage.lessons.length,
     missingLessonCount: topicPackage.points.length - topicPackage.lessons.length,
     domainCount: topicPackage.domains.length,
-    imageCount: topicPackage.lessons.reduce((count, lesson) => count + lesson.images.length, 0),
+    imageCount: topicPackage.lessons.reduce((count, lesson) => count + lesson.images.filter(image => image.dataUrl !== null).length, 0),
+    missingImageCount: topicPackage.lessons.reduce((count, lesson) => count + lesson.images.filter(image => image.dataUrl === null).length, 0),
   };
 }
 

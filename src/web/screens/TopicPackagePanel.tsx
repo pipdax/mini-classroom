@@ -25,6 +25,7 @@ export function PackageSummary({ preview }: { preview: TopicPackagePreview }) {
       {preview.topics.map(topic => <li key={topic.id}><strong>{topic.title}</strong><span className="small muted num">{topic.pointCount} 个知识点 · {topic.lessonCount} 份首讲</span></li>)}
     </ul>
     <p className="small muted">共 {preview.pointCount} 个知识点、{preview.lessonCount} 份首讲、{preview.domainCount} 个领域、{preview.imageCount} 张图片。</p>
+    {preview.missingImageCount > 0 && <p className="notice small library-status" role="status">另有 {preview.missingImageCount} 张图片暂缺，课程文字和题目仍保留。导入后可在占位处点击“重新生成图片”，需先配置画图模型。</p>}
     {preview.missingLessonCount > 0 && <p className="small muted">其中 {preview.missingLessonCount} 个知识点尚无讲解，接收者学到时再生成。</p>}
   </div>;
 }

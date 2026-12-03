@@ -4,7 +4,7 @@ import { illustrationRefs, type LessonContent } from '../../src/shared/content';
 import type { TopicPackage, TopicPackagePreview } from '../../src/shared/topic-package';
 import { insertItem } from '../../src/store/repo';
 import { attempts, domains, illustrations, items, jobs, knowledgePoints, memoryStates, relations, topics } from '../../src/store/schema';
-import { createFakeIllustrator, MCQ, SHORT } from '../fixtures/fake-model';
+import { createFakeIllustrator, FAKE_PNG, MCQ, SHORT } from '../fixtures/fake-model';
 import { DAY1, createHarness } from '../fixtures/harness';
 
 type Harness = ReturnType<typeof createHarness>;
@@ -236,11 +236,117 @@ describe('主题学习包导出与导入', () => {
     expect((await receiver.call('POST', '/api/sessions/next', {})).body.session.items.length).toBeGreaterThan(0);
   });
 
-  it('配图未完成时说明原因，避免导出缺图课程', async () => {
+  it('所选主题有配图失败时仍可查看导出概况', async () => {
+    const author = createHarness({ illustrator: createFakeIllustrator().illustrator });
+    const topicId = await author.startTopic('Claude Skill 创建、测试与发布');
+    const image = author.db.select().from(illustrations).get()!;
+    author.db.update(illustrations).set({ status: 'failed', image: null, mediaType: null }).where(eq(illustrations.id, image.id)).run();
+
+    const result = await author.call('POST', '/api/topic-packages/export/preview', { topicIds: [topicId] });
+
+    expect(result.status).toBe(200);
+    expect(result.body.topics).toEqual([
+      expect.objectContaining({ id: topicId, title: 'Claude Skill 创建、测试与发布', pointCount: 15 }),
+    ]);
+  });
+
+  it.each(['pending', 'failed', 'empty', 'missing'] as const)('配图为 %s 时保留课程和明确占位，导出不触发绘图或修改原数据', async state => {
+    const drawer = createFakeIllustrator();
+    const author = createHarness({ illustrator: drawer.illustrator });
+    const topicId = await author.startTopic();
+    const original = await exportTopics(author, [topicId]);
+    const image = author.db.select().from(illustrations).get()!;
+    author.db.update(illustrations).set({ prompt: '不应分享的作者私人绘图提示词' }).where(eq(illustrations.id, image.id)).run();
+    if (state === 'missing') {
+      author.db.delete(illustrations).where(eq(illustrations.id, image.id)).run();
+    } else {
+      author.db.update(illustrations).set({ status: state === 'empty' ? 'ready' : state, image: null, mediaType: null })
+        .where(eq(illustrations.id, image.id)).run();
+    }
+    const imagesBefore = author.db.select().from(illustrations).all();
+    const jobsBefore = author.db.select().from(jobs).all();
+    const callsBefore = [...author.calls];
+    const promptsBefore = [...drawer.prompts];
+
+    const preview = await author.call('POST', '/api/topic-packages/export/preview', { topicIds: [topicId] });
+    expect(preview.status).toBe(200);
+    expect(preview.body).toMatchObject({ lessonCount: original.lessons.length, missingImageCount: 1 });
+    expect(preview.body.imageCount).toBe(original.lessons.reduce((count, lesson) => count + lesson.images.length, 0) - 1);
+    const pack = await exportTopics(author, [topicId]);
+    expect(pack.lessons).toEqual(original.lessons.map(lesson => ({
+      ...lesson, images: lesson.images.map(entry => entry.id === image.id ? { ...entry, dataUrl: null } : entry),
+    })));
+    expect(JSON.stringify(pack)).not.toContain('不应分享的作者私人绘图提示词');
+    expect(author.db.select().from(illustrations).all()).toEqual(imagesBefore);
+    expect(author.db.select().from(jobs).all()).toEqual(jobsBefore);
+    expect(author.calls).toEqual(callsBefore);
+    expect(drawer.prompts).toEqual(promptsBefore);
+  });
+
+  it('缺图占位随课程导入，可用接收者的图像模型单独补图后再次导出', async () => {
     const author = createHarness({ illustrator: createFakeIllustrator().illustrator });
     const topicId = await author.startTopic();
-    const image = author.db.select().from(illustrations).get()!;
-    author.db.update(illustrations).set({ status: 'pending', image: null }).where(eq(illustrations.id, image.id)).run();
+    const pack = await exportTopics(author, [topicId]);
+    const lesson = pack.lessons[0]!;
+    const originalImage = lesson.images[0]!;
+    lesson.images = [{ id: originalImage.id, dataUrl: null }, { ...originalImage, id: 'available-image' }];
+    lesson.questionForm = 'mcq';
+    lesson.content.check = { ...MCQ, explanation: '原题解析与已有配图\n\n![现有配图](illustration:available-image)' };
+    pack.points = pack.points.filter(point => point.id === lesson.pointId);
+    pack.relations = [];
+    pack.lessons = [lesson];
+    const drawer = createFakeIllustrator();
+    const receiver = createHarness({ illustrator: drawer.illustrator });
+
+    const preview = await receiver.call('POST', '/api/topic-packages/import/preview', { package: pack });
+    expect(preview.status).toBe(200);
+    expect(preview.body).toMatchObject({ lessonCount: 1, missingLessonCount: 0, imageCount: 1, missingImageCount: 1 });
+    const imported = await receiver.call('POST', '/api/topic-packages/import', { package: pack });
+    expect(imported.status).toBe(201);
+    const importedLesson = receiver.db.select().from(items).get()!;
+    const missing = receiver.db.select().from(illustrations).where(eq(illustrations.status, 'failed')).get()!;
+    const ready = receiver.db.select().from(illustrations).where(eq(illustrations.status, 'ready')).get()!;
+    expect(missing).toMatchObject({ itemId: importedLesson.id, image: null, mediaType: null });
+    expect(missing.id).not.toBe(originalImage.id);
+    expect(missing.prompt).toContain(pack.points[0]!.title);
+    expect(missing.prompt).toContain(`illustration:${missing.id}`);
+    expect(missing.prompt).toContain('原题解析与已有配图');
+    expect(ready).toMatchObject({ itemId: importedLesson.id, image: Buffer.from(FAKE_PNG), prompt: '' });
+    expect((importedLesson.content as LessonContent).explanation).toContain(`illustration:${missing.id}`);
+    expect((importedLesson.content as LessonContent).check).toMatchObject({ explanation: `原题解析与已有配图\n\n![现有配图](illustration:${ready.id})` });
+    expect(receiver.db.select().from(jobs).where(eq(jobs.type, 'generate_illustration')).all()).toEqual([]);
+    expect(drawer.prompts).toEqual([]);
+    const again = await exportTopics(receiver, [imported.body.topics[0].id]);
+    expect(again.lessons[0]!.images.filter(image => image.dataUrl === null)).toHaveLength(1);
+
+    expect((await receiver.app.request(`/api/illustrations/${missing.id}/image`)).status).toBe(404);
+    expect(await receiver.call('POST', `/api/illustrations/${missing.id}/retry`)).toEqual({ status: 200, body: { status: 'pending' } });
+    await receiver.worker.runUntilIdle();
+    expect(drawer.prompts).toEqual([missing.prompt]);
+    expect((await receiver.call('GET', `/api/illustrations/${missing.id}`)).body).toEqual({ status: 'ready' });
+    expect(new Uint8Array(await (await receiver.app.request(`/api/illustrations/${missing.id}/image`)).arrayBuffer())).toEqual(FAKE_PNG);
+    expect(receiver.db.select().from(items).where(eq(items.id, importedLesson.id)).get()?.content).toEqual(importedLesson.content);
+    const completed = await exportTopics(receiver, [imported.body.topics[0].id]);
+    expect(completed.lessons[0]!.images).toHaveLength(2);
+    expect(completed.lessons[0]!.images.every(image => image.dataUrl !== null)).toBe(true);
+    const session = (await receiver.call('POST', '/api/sessions/next', {})).body.session;
+    expect(session.items[0].id).toBe(importedLesson.id);
+    expect(receiver.calls).toEqual([]);
+  });
+
+  it('未选主题的缺图不影响导出，跨课程引用图片仍被拒绝', async () => {
+    const author = createHarness({ illustrator: createFakeIllustrator().illustrator });
+    const otherTopic = await author.startTopic('未选择的主题');
+    const otherImage = author.db.select().from(illustrations).get()!;
+    author.db.update(illustrations).set({ status: 'failed', image: null }).where(eq(illustrations.id, otherImage.id)).run();
+    const topicId = await author.startTopic('只导出这个主题');
+    const pack = await exportTopics(author, [topicId]);
+    expect(pack.topics.map(topic => topic.id)).toEqual([topicId]);
+    expect(pack.topics.map(topic => topic.id)).not.toContain(otherTopic);
+    expect(pack.lessons.flatMap(lesson => lesson.images).every(image => image.dataUrl !== null)).toBe(true);
+    const point = author.db.select().from(knowledgePoints).where(eq(knowledgePoints.id, pack.lessons[0]!.pointId)).get()!;
+    author.db.update(items).set({ content: { ...pack.lessons[0]!.content, explanation: `![其他课程的配图](illustration:${otherImage.id})` } })
+      .where(eq(items.id, point.firstLessonId!)).run();
     const result = await author.call('POST', '/api/topic-packages/export', { topicIds: [topicId] });
     expect(result.status).toBe(409);
     expect(result.body.error).toContain('配图');
@@ -261,6 +367,7 @@ describe('主题学习包导出与导入', () => {
       { ...pack, domains: [{ id: 'loop-a', name: '甲', parentId: 'loop-b' }, { id: 'loop-b', name: '乙', parentId: 'loop-a' }], points: pack.points.map(point => ({ ...point, domainId: 'loop-a' })) },
       { ...pack, domains: Array.from({ length: 6 }, (_, index) => ({ id: `depth-${index}`, name: `领域 ${index}`, parentId: index === 0 ? null : `depth-${index - 1}` })), points: pack.points.map(point => ({ ...point, domainId: 'depth-5' })) },
       { ...pack, lessons: pack.lessons.map((lesson, index) => index === 0 ? { ...lesson, content: { ...lesson.content, explanation: '![缺失图片](illustration:missing)' } } : lesson) },
+      { ...pack, lessons: pack.lessons.map((lesson, index) => index === 0 ? { ...lesson, content: { ...lesson.content, explanation: '![未声明的占位](illustration:missing)' }, images: [{ id: 'missing' }] } : lesson) },
       { ...pack, lessons: pack.lessons.map((lesson, index) => index === 0 ? { ...lesson, content: { ...lesson.content, explanation: '![远程图片](https://example.com/private.png)' } } : lesson) },
       { ...pack, lessons: pack.lessons.map((lesson, index) => index === 0 ? { ...lesson, content: { ...lesson.content, check: { ...MCQ, answerIndex: 99 } } } : lesson) },
     ];

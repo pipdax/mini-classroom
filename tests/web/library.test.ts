@@ -87,7 +87,7 @@ describe('速查表与学习包界面', () => {
   });
 
   it('学习包预览如实区分已有首讲与尚无讲解，零张图片不虚增', () => {
-    const preview: TopicPackagePreview = { topics: [{ id: 't1', title: '概率基础', pointCount: 4, lessonCount: 1 }], pointCount: 4, lessonCount: 1, missingLessonCount: 3, domainCount: 2, imageCount: 0 };
+    const preview: TopicPackagePreview = { topics: [{ id: 't1', title: '概率基础', pointCount: 4, lessonCount: 1 }], pointCount: 4, lessonCount: 1, missingLessonCount: 3, domainCount: 2, imageCount: 0, missingImageCount: 0 };
     const html = renderToStaticMarkup(createElement(PackageSummary, { preview }));
     expect(html).toContain('概率基础');
     expect(html).toContain('4 个知识点');
@@ -95,5 +95,17 @@ describe('速查表与学习包界面', () => {
     expect(html).toContain('0 张图片');
     expect(html).toContain('3 个知识点尚无讲解');
     expect(html).toContain('接收者学到时再生成');
+    expect(html).not.toContain('张图片暂缺');
+  });
+
+  it('预览区分已携带图片与缺图占位，说明课程保留和导入后的补图入口', () => {
+    const preview: TopicPackagePreview = { topics: [{ id: 't1', title: 'Claude Skill', pointCount: 1, lessonCount: 1 }], pointCount: 1, lessonCount: 1, missingLessonCount: 0, domainCount: 0, imageCount: 1, missingImageCount: 2 };
+    const html = renderToStaticMarkup(createElement(PackageSummary, { preview }));
+    expect(html).toContain('1 张图片');
+    expect(html).toContain('2 张图片暂缺');
+    expect(html).toContain('课程文字和题目仍保留');
+    expect(html).toContain('重新生成图片');
+    expect(html).toContain('画图模型');
+    expect(html).not.toContain('尚无讲解');
   });
 });

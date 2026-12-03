@@ -29,7 +29,8 @@ const Lesson = z.object({
     steps: z.array(Text).min(3).max(6).optional(),
     predict: Predict.optional(),
   }).strict(),
-  images: z.array(TopicImageSchema.pick({ dataUrl: true }).extend({ id: Id }).strict()).max(20),
+  // null 明确表示缺图占位；图片记录与正文引用仍须一一对应。
+  images: z.array(z.object({ id: Id, dataUrl: TopicImageSchema.shape.dataUrl.nullable() }).strict()).max(20),
 }).strict().superRefine((lesson, ctx) => {
   if (lesson.content.check.type !== lesson.questionForm) ctx.addIssue({ code: 'custom', message: '课程的题目形式与题目内容不一致' });
   if (lesson.form === 'explain_steps' && !lesson.content.steps) ctx.addIssue({ code: 'custom', message: '分步讲解缺少步骤' });
@@ -70,6 +71,7 @@ export interface TopicPackagePreview {
   missingLessonCount: number;
   domainCount: number;
   imageCount: number;
+  missingImageCount: number;
 }
 
 export const TopicPackageSelectionSchema = z.object({ topicIds: z.array(Id).min(1, '请选择至少一个学习主题').max(100) }).strict();

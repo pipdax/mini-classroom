@@ -1,0 +1,344 @@
+<style>
+  #learning-interface-tables {
+    --ui-bg: light-dark(#ffffff, #202621);
+    --ui-surface: light-dark(#f2f5f2, #2b342d);
+    --ui-soft: light-dark(#e7efeb, #30473e);
+    --ui-text: light-dark(#1f201d, #eef2ec);
+    --ui-muted: light-dark(#5e605b, #b8c4b7);
+    --ui-border: light-dark(#dce3dc, #465448);
+    --ui-accent: light-dark(#1b6e66, #96d2be);
+    --ui-primary: light-dark(#1f201d, #dce8dc);
+    --ui-primary-text: light-dark(#ffffff, #1d291f);
+    --ui-selected: light-dark(#dceee7, #345849);
+    --ui-warning: light-dark(#86641e, #e2c273);
+    color: var(--ui-text);
+    font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  }
+  #learning-interface-tables * { box-sizing: border-box; }
+  #learning-interface-tables [hidden] { display: none !important; }
+  #learning-interface-tables .design-stage { min-height: 1580px; }
+  #learning-interface-tables .design-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 20px; padding: 0 0 16px; }
+  #learning-interface-tables .design-heading h2 { font-size: 20px; line-height: 1.4; font-weight: 500; margin: 0; }
+  #learning-interface-tables .design-heading span { font-size: 13px; line-height: 1.5; color: var(--ui-muted); }
+  #learning-interface-tables table { width: 100%; table-layout: fixed; border-collapse: collapse; background: var(--ui-bg); }
+  #learning-interface-tables th, #learning-interface-tables td { border: 1px solid var(--ui-border); vertical-align: top; padding: 10px; }
+  #learning-interface-tables th { background: var(--ui-surface); font-size: 15px; line-height: 1.5; font-weight: 500; text-align: left; }
+  #learning-interface-tables .stage-col { width: 128px; }
+  #learning-interface-tables .stage-name { display: grid; gap: 10px; padding: 8px 0; }
+  #learning-interface-tables .stage-name b { font-size: 24px; line-height: 1.2; font-weight: 500; color: var(--ui-accent); }
+  #learning-interface-tables .stage-name span { font-size: 15px; line-height: 1.6; }
+  #learning-interface-tables .cell-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 28px; margin-bottom: 10px; }
+  #learning-interface-tables .cell-heading span { font-size: 13px; line-height: 1.5; font-weight: 500; }
+  #learning-interface-tables .zoom-button { padding: 4px 6px; border: 0; border-radius: 4px; background: transparent; color: var(--ui-accent); font: inherit; font-size: 12px; line-height: 1.5; white-space: nowrap; }
+  #learning-interface-tables .mini { min-width: 0; height: 240px; padding: 13px; border: 1px solid var(--ui-border); border-radius: 10px; background: var(--ui-surface); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+  #learning-interface-tables .mini h3 { margin: 0 0 9px; font-size: 15px; line-height: 1.5; font-weight: 500; }
+  #learning-interface-tables .mini h4 { margin: 0; font-size: 13px; line-height: 1.5; font-weight: 500; }
+  #learning-interface-tables .mini p { margin: 0 0 8px; }
+  #learning-interface-tables .muted { color: var(--ui-muted); font-size: 12px; line-height: 1.5; }
+  #learning-interface-tables .mini strong { font-weight: 500; }
+  #learning-interface-tables .bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  #learning-interface-tables .bar h3 { margin: 0; }
+  #learning-interface-tables .field { display: grid; gap: 5px; margin-bottom: 9px; }
+  #learning-interface-tables input:not([type="radio"]), #learning-interface-tables textarea { width: 100%; min-width: 0; padding: 9px 10px; border: 1px solid var(--ui-border); border-radius: 7px; background: var(--ui-bg); color: var(--ui-text); font: inherit; resize: none; }
+  #learning-interface-tables textarea { height: 62px; }
+  #learning-interface-tables .actions { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; }
+  #learning-interface-tables .mini .actions input { flex: 1; width: 0; min-width: 0; }
+  #learning-interface-tables .mini button, #learning-interface-tables .detail-close { min-height: 30px; padding: 5px 10px; border: 1px solid var(--ui-border); border-radius: 16px; background: var(--ui-bg); color: var(--ui-text); font: inherit; }
+  #learning-interface-tables .mini button.primary { background: var(--ui-primary); border-color: var(--ui-primary); color: var(--ui-primary-text); }
+  #learning-interface-tables .mini button.selected { background: var(--ui-selected); border-color: var(--ui-accent); color: var(--ui-accent); }
+  #learning-interface-tables .tag { display: inline-flex; align-items: center; padding: 2px 6px; border-radius: 5px; background: var(--ui-soft); color: var(--ui-accent); font-size: 11px; line-height: 1.5; white-space: nowrap; }
+  #learning-interface-tables .attachment { display: flex; align-items: center; gap: 11px; padding: 10px; margin: 10px 0; border: 1px solid var(--ui-border); border-radius: 8px; background: var(--ui-bg); }
+  #learning-interface-tables .paper-preview { width: 44px; height: 54px; padding: 7px 5px; border: 1px solid var(--ui-border); border-radius: 3px; background: var(--ui-surface); display: grid; gap: 5px; }
+  #learning-interface-tables .paper-preview i { display: block; height: 3px; background: var(--ui-border); }
+  #learning-interface-tables .attachment-text { min-width: 0; }
+  #learning-interface-tables .bubble { padding: 8px 10px; border-radius: 8px; margin-bottom: 8px; background: var(--ui-bg); }
+  #learning-interface-tables .bubble.user { margin-left: 26px; background: var(--ui-soft); }
+  #learning-interface-tables .mini[data-scene="clarify"] .bubble { padding: 6px 8px; margin-bottom: 6px; }
+  #learning-interface-tables .bubble .speaker { display: block; color: var(--ui-muted); font-size: 11px; line-height: 1.5; margin-bottom: 3px; }
+  #learning-interface-tables dl { display: grid; grid-template-columns: 54px 1fr; gap: 7px 8px; margin: 0 0 10px; }
+  #learning-interface-tables dt { color: var(--ui-muted); }
+  #learning-interface-tables dd { margin: 0; }
+  #learning-interface-tables .item-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px; margin-bottom: 6px; border: 1px solid var(--ui-border); border-radius: 7px; background: var(--ui-bg); }
+  #learning-interface-tables .item-row.active { background: var(--ui-soft); border-color: var(--ui-accent); }
+  #learning-interface-tables .option { display: flex; align-items: center; gap: 7px; margin-bottom: 6px; padding: 7px 9px; border: 1px solid var(--ui-border); border-radius: 7px; background: var(--ui-bg); }
+  #learning-interface-tables .option.selected { border-color: var(--ui-accent); background: var(--ui-selected); }
+  #learning-interface-tables .option input { margin: 0; flex: none; accent-color: var(--ui-accent); }
+  #learning-interface-tables blockquote { margin: 0 0 10px; padding: 8px 10px; border-left: 3px solid var(--ui-accent); background: var(--ui-soft); color: var(--ui-text); }
+  #learning-interface-tables .verdict { display: flex; align-items: center; gap: 7px; color: var(--ui-accent); font-size: 16px; line-height: 1.5; font-weight: 500; margin-bottom: 8px; }
+  #learning-interface-tables .feedback { padding: 10px; background: var(--ui-bg); border-radius: 7px; margin-bottom: 9px; }
+  #learning-interface-tables .rule { height: 1px; background: var(--ui-border); margin: 10px 0; }
+  #learning-interface-tables .lesson-diagram { width: 100%; height: 92px; display: block; margin: 8px 0; }
+  #learning-interface-tables .lesson-diagram text { fill: var(--ui-text); font-family: inherit; }
+  #learning-interface-tables .lesson-diagram .node { fill: var(--ui-bg); stroke: var(--ui-border); }
+  #learning-interface-tables .lesson-diagram .active { fill: var(--ui-soft); stroke: var(--ui-accent); }
+  #learning-interface-tables .lesson-diagram .edge { fill: none; stroke: var(--ui-accent); stroke-width: 1.5; }
+  #learning-interface-tables .columns-table .mini { height: 270px; }
+  #learning-interface-tables .columns-table th { padding: 13px; }
+  #learning-interface-tables .columns-table .stage-name { display: flex; gap: 12px; align-items: center; padding: 0; }
+  #learning-interface-tables .groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+  #learning-interface-tables .group-title { margin: 0; padding: 12px 14px; font-size: 16px; line-height: 1.5; font-weight: 500; background: var(--ui-surface); border: 1px solid var(--ui-border); border-bottom: 0; }
+  #learning-interface-tables .group-label { width: 86px; background: var(--ui-bg); font-size: 12px; line-height: 1.6; }
+  #learning-interface-tables .groups .cell-heading { min-height: 22px; margin-bottom: 5px; justify-content: flex-end; }
+  #learning-interface-tables .groups .cell-heading span { display: none; }
+  #learning-interface-tables .groups .mini { height: 240px; }
+  #learning-interface-tables .expanded-cell { padding: 18px; background: var(--ui-soft); }
+  #learning-interface-tables .detail-top { display: flex; align-items: center; justify-content: space-between; gap: 14px; max-width: 660px; margin: 0 auto 12px; }
+  #learning-interface-tables .detail-top strong { font-size: 16px; font-weight: 500; }
+  #learning-interface-tables .expanded-cell .mini { max-width: 660px; min-height: 280px; height: auto; margin: auto; padding: 22px; font-size: 16px; line-height: 1.6; }
+  #learning-interface-tables .expanded-cell .mini h3 { font-size: 20px; }
+  #learning-interface-tables .expanded-cell .mini .muted { font-size: 14px; }
+  #learning-interface-tables .expanded-cell .mini .lesson-diagram { height: 160px; }
+  #learning-interface-tables .expanded-cell .mini textarea { height: 90px; }
+  @media (max-width: 820px) {
+    #learning-interface-tables .stage-col { width: 84px; }
+    #learning-interface-tables td, #learning-interface-tables th { padding: 7px; }
+    #learning-interface-tables .mini { padding: 9px; font-size: 12px; height: 264px; }
+    #learning-interface-tables .mini h3 { font-size: 14px; }
+    #learning-interface-tables .columns-table .mini { height: 300px; }
+    #learning-interface-tables .groups { gap: 12px; }
+    #learning-interface-tables .group-label { width: 70px; }
+    #learning-interface-tables .groups .mini { height: 252px; }
+    #learning-interface-tables .design-stage { min-height: 1730px; }
+  }
+  @media (max-width: 620px) {
+    #learning-interface-tables .design-stage { min-height: 0; }
+    #learning-interface-tables .row-table, #learning-interface-tables .row-table tbody, #learning-interface-tables .row-table tr, #learning-interface-tables .row-table th, #learning-interface-tables .row-table td { display: block; width: 100%; }
+    #learning-interface-tables .row-table .stage-name { display: flex; align-items: center; }
+    #learning-interface-tables .groups { grid-template-columns: 1fr; }
+    #learning-interface-tables .columns-table { display: none; }
+    #learning-interface-tables .column-mobile { display: grid !important; }
+    #learning-interface-tables .mini, #learning-interface-tables .groups .mini { height: auto; min-height: 218px; font-size: 13px; }
+    #learning-interface-tables .groups .group-label { width: 76px; }
+  }
+</style>
+
+<div id="learning-interface-tables" class="viz-carousel" aria-label="学习流程局部界面排版对比" data-previous-label="上一版" data-next-label="下一版">
+  <section data-variant="横向步骤表" aria-label="横向步骤表：每个大阶段一行，三个局部界面从左到右">
+    <div class="design-stage">
+      <div class="design-heading"><h2>横向步骤表</h2><span>每个阶段占一行，三个小界面从左向右读 · 局部界面示意</span></div>
+      <div data-layout="rows"></div>
+    </div>
+  </section>
+  <section data-variant="阶段并列表" aria-label="阶段并列表：四个大阶段并排，每列从上到下展示小界面" hidden>
+    <div class="design-stage">
+      <div class="design-heading"><h2>阶段并列表</h2><span>四个阶段并排，每列从上向下读 · 局部界面示意</span></div>
+      <div data-layout="columns"></div>
+    </div>
+  </section>
+  <section data-variant="双栏分组表" aria-label="双栏分组表：每个大阶段一张小表，左右两栏展示" hidden>
+    <div class="design-stage">
+      <div class="design-heading"><h2>双栏分组表</h2><span>每个阶段独立成表，小界面更宽 · 局部界面示意</span></div>
+      <div data-layout="groups"></div>
+    </div>
+  </section>
+</div>
+
+  <template id="learning-interface-scenes">
+    <div data-scene="goal" data-name="输入学习目标" class="mini" inert>
+      <h3>你想学什么？</h3>
+      <p class="muted">一个领域，或一个想弄懂的问题。</p>
+      <label class="field"><span>学习目标</span><input value="学会制作会议纪要 Skill" readonly aria-label="学习目标示例"></label>
+      <div class="actions"><button type="button">＋ 添加资料</button><button type="button" class="primary">添加主题</button></div>
+      <div class="rule"></div><p class="muted">先聊清楚，再开始学。</p>
+    </div>
+    <div data-scene="attachment" data-name="附加参考图片" class="mini" inert>
+      <h3>补充学习材料</h3>
+      <input value="参考这张纪要，教我写 Skill" readonly aria-label="带图片的学习目标示例">
+      <div class="attachment"><div class="paper-preview" aria-label="会议纪要图片缩略示意"><i></i><i></i><i></i><i></i><i></i></div><div class="attachment-text"><div>会议纪要.png</div><span class="muted">已添加 1 张图片</span></div></div>
+      <div class="actions"><button type="button">＋ 添加图片</button><button type="button" class="primary">添加主题</button></div>
+    </div>
+    <div data-scene="clarify" data-name="对话澄清用途" class="mini" inert>
+      <h3>先聊清楚，你想学会什么。</h3>
+      <div class="bubble"><span class="speaker">微课堂</span>想处理什么材料？以前写过 Skill 吗？</div>
+      <div class="bubble user"><span class="speaker">你</span>会议记录；会用 AI，没写过 Skill。</div>
+      <div class="actions"><input value="希望先学基本写法" readonly aria-label="补充目标示例"><button type="button" class="primary">发送</button></div>
+    </div>
+    <div data-scene="confirm" data-name="核对学习计划" class="mini" inert>
+      <div class="bar"><h3>核对学习目标</h3><span class="tag">待你确认</span></div>
+      <dl><dt>目的</dt><dd>写出会议纪要 Skill</dd><dt>范围</dt><dd>用途、触发条件、输出格式</dd><dt>基础</dt><dd>会用 AI，初次编写 Skill</dd></dl>
+      <div class="actions"><button type="button" class="primary">确认并加入学习计划</button><button type="button">我想再调整</button></div>
+    </div>
+    <div data-scene="placement" data-name="摸底确定起点" class="mini" inert>
+      <div class="bar"><h3>开始前先做个摸底</h3><span class="muted">约 3 分钟</span></div>
+      <label class="field"><span>用一两句话说说你的背景</span><textarea readonly aria-label="摸底背景示例">会写提示词，还没有编写过 Skill。</textarea></label>
+      <div class="actions"><button type="button" class="primary">开始摸底</button><button type="button">跳过，从头学</button></div>
+      <p class="muted" style="margin-top:9px">根据已有基础，找到学习起点。</p>
+    </div>
+    <div data-scene="points" data-name="查看知识点" class="mini" inert>
+      <div class="bar"><h3>会议纪要 Skill</h3><span class="tag">知识点</span></div>
+      <div class="item-row"><span>明确 Skill 用途</span><span class="tag">理解</span></div>
+      <div class="item-row active"><span>写清触发条件</span><span class="tag">可学</span></div>
+      <div class="item-row"><span>约定输出格式</span><span class="muted">未学</span></div>
+      <p class="muted">按掌握情况查看接下来可学什么。</p>
+    </div>
+    <div data-scene="lesson" data-name="阅读图文讲解" class="mini" inert>
+      <div class="bar"><h3>写清触发条件</h3><span class="tag">新学</span></div>
+      <p>触发条件说明：什么任务需要使用这个 Skill。</p>
+      <svg class="lesson-diagram" viewBox="0 0 280 92" role="img" aria-label="有会议记录且需要整理纪要时，使用会议纪要 Skill；只想闲聊时不使用。">
+        <rect class="node" x="1" y="22" width="74" height="47" rx="7"></rect><text x="38" y="43" text-anchor="middle" font-size="12">用户请求</text><text x="38" y="59" text-anchor="middle" font-size="11">判断任务</text>
+        <path class="edge" d="M75 45H91V22H140M91 45V72H140"></path><text x="112" y="15" font-size="10" text-anchor="middle">整理纪要</text><text x="112" y="90" font-size="10" text-anchor="middle">只是闲聊</text>
+        <rect class="active" x="143" y="4" width="134" height="35" rx="7"></rect><text x="210" y="26" text-anchor="middle" font-size="12">使用会议纪要 Skill</text><rect class="node" x="143" y="54" width="134" height="35" rx="7"></rect><text x="210" y="76" text-anchor="middle" font-size="12">不使用这个 Skill</text>
+      </svg>
+      <div class="actions"><button type="button">有疑问？问一下</button></div>
+    </div>
+    <div data-scene="question" data-name="完成当场小题" class="mini" inert>
+      <div class="bar"><h3>当场练一下</h3><span class="muted">选择题</span></div>
+      <p>哪条触发条件更清楚？</p>
+      <label class="option"><input type="radio" disabled><span>A．需要帮助时使用</span></label>
+      <label class="option selected"><input type="radio" checked disabled><span>B．收到会议记录，需提炼待办时使用</span></label>
+      <div class="actions"><button type="button" class="primary">提交答案</button><button type="button">不知道</button></div>
+    </div>
+    <div data-scene="ask" data-name="选中内容追问" class="mini" inert>
+      <div class="bar"><h3>随时提问</h3><span class="muted">当前知识点</span></div>
+      <blockquote>触发条件限定了 Skill 的使用范围。</blockquote>
+      <label class="field"><textarea readonly aria-label="追问内容示例">“需要帮助时使用”为什么太宽泛？</textarea></label>
+      <div class="actions"><button type="button" class="primary">发送</button><span class="muted">结合所选内容回答</span></div>
+    </div>
+    <div data-scene="review" data-name="完成复习练习" class="mini" inert>
+      <div class="bar"><h3>写清触发条件</h3><span class="tag">复习 · 简答</span></div>
+      <p>给“会议纪要 Skill”写一条明确的触发条件。</p>
+      <label class="field"><textarea readonly aria-label="复习作答示例">收到会议记录，需要提炼决策和待办事项时使用。</textarea></label>
+      <div class="actions"><button type="button" class="primary">提交答案</button><button type="button">不知道</button></div>
+    </div>
+    <div data-scene="feedback" data-name="查看批改反馈" class="mini" inert>
+      <div class="verdict">✓ 答对了</div>
+      <div class="feedback">你同时写清了输入材料和任务目标，比“需要帮助时使用”更明确。</div>
+      <details><summary>参考答案（只作对照）</summary><p>提供会议记录，且需要提炼决策与待办时使用。</p></details>
+      <div class="rule"></div><p class="muted">结合反馈，确认自己理解了哪里。</p>
+    </div>
+    <div data-scene="rating" data-name="自评掌握程度" class="mini" inert>
+      <div class="verdict">✓ 答对了</div>
+      <p>回答起来感觉：</p>
+      <div class="actions" style="margin:12px 0"><button type="button">困难</button><button type="button" class="selected">良好</button><button type="button">轻松</button></div>
+      <p class="muted">影响后续复习安排</p>
+      <div class="rule"></div><p>作答与自评，帮助安排后续课堂。</p>
+      <p class="muted">复习形式与频率也取决于复习强度。</p>
+    </div>
+  </template>
+
+<script>
+(() => {
+  const root = document.getElementById('learning-interface-tables');
+  const template = document.getElementById('learning-interface-scenes');
+  const stages = [
+    { name: '添加学习主题', scenes: ['goal', 'attachment', 'clarify'] },
+    { name: '确认学习内容', scenes: ['confirm', 'placement', 'points'] },
+    { name: '正式学习', scenes: ['lesson', 'question', 'ask'] },
+    { name: '复习＋实践', scenes: ['review', 'feedback', 'rating'] }
+  ];
+
+  function element(tag, className, value) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (value) node.textContent = value;
+    return node;
+  }
+
+  function scene(id) {
+    return template.content.querySelector('[data-scene="' + id + '"]');
+  }
+
+  function stageHeading(index) {
+    const heading = element('div', 'stage-name');
+    heading.append(element('b', '', String(index + 1).padStart(2, '0')), element('span', '', stages[index].name));
+    return heading;
+  }
+
+  function cell(id, stageIndex, stepIndex) {
+    const td = element('td');
+    const original = scene(id);
+    const label = (stageIndex + 1) + '.' + (stepIndex + 1) + ' ' + original.dataset.name;
+    const header = element('div', 'cell-heading');
+    const zoom = element('button', 'zoom-button cursor-interaction', '放大');
+    zoom.type = 'button';
+    zoom.setAttribute('aria-label', '放大：' + original.dataset.name);
+    zoom.addEventListener('click', () => expand(td, id, label, zoom));
+    header.append(element('span', '', label), zoom);
+    td.append(header, original.cloneNode(true));
+    return td;
+  }
+
+  function expand(cell, id, label, trigger) {
+    const table = cell.closest('table');
+    const old = table.querySelector('.detail-row');
+    if (old) old.remove();
+    const row = element('tr', 'detail-row');
+    const container = element('td', 'expanded-cell');
+    container.colSpan = cell.parentElement.children.length;
+    const top = element('div', 'detail-top');
+    const close = element('button', 'detail-close cursor-interaction', '收起');
+    close.type = 'button';
+    close.addEventListener('click', () => { row.remove(); trigger.focus(); });
+    top.append(element('strong', '', label), close);
+    container.append(top, scene(id).cloneNode(true));
+    row.append(container);
+    cell.parentElement.after(row);
+    close.focus({ preventScroll: true });
+  }
+
+  function rows() {
+    const table = element('table', 'row-table');
+    table.setAttribute('aria-label', '按大阶段逐行查看十二个局部界面');
+    const body = element('tbody');
+    stages.forEach((stage, stageIndex) => {
+      const row = element('tr');
+      const heading = element('th', 'stage-col');
+      heading.scope = 'row';
+      heading.append(stageHeading(stageIndex));
+      row.append(heading);
+      stage.scenes.forEach((id, stepIndex) => row.append(cell(id, stageIndex, stepIndex)));
+      body.append(row);
+    });
+    table.append(body);
+    return table;
+  }
+
+  function columns() {
+    const wrap = element('div');
+    const table = element('table', 'columns-table');
+    table.setAttribute('aria-label', '按大阶段分列查看十二个局部界面');
+    const head = element('thead');
+    const headings = element('tr');
+    stages.forEach((_, i) => { const th = element('th'); th.scope = 'col'; th.append(stageHeading(i)); headings.append(th); });
+    head.append(headings);
+    const body = element('tbody');
+    for (let step = 0; step < 3; step++) {
+      const row = element('tr');
+      stages.forEach((stage, index) => row.append(cell(stage.scenes[step], index, step)));
+      body.append(row);
+    }
+    table.append(head, body);
+    const mobile = groups();
+    mobile.classList.add('column-mobile');
+    mobile.style.display = 'none';
+    wrap.append(table, mobile);
+    return wrap;
+  }
+
+  function groups() {
+    const grid = element('div', 'groups');
+    stages.forEach((stage, stageIndex) => {
+      const group = element('div');
+      group.append(element('h3', 'group-title', (stageIndex + 1) + ' · ' + stage.name));
+      const table = element('table');
+      table.setAttribute('aria-label', stage.name + '的三个小步骤');
+      const body = element('tbody');
+      stage.scenes.forEach((id, stepIndex) => {
+        const row = element('tr');
+        const th = element('th', 'group-label', (stageIndex + 1) + '.' + (stepIndex + 1) + ' ' + scene(id).dataset.name);
+        th.scope = 'row';
+        row.append(th, cell(id, stageIndex, stepIndex));
+        body.append(row);
+      });
+      table.append(body);
+      group.append(table);
+      grid.append(group);
+    });
+    return grid;
+  }
+
+  root.querySelector('[data-layout="rows"]').append(rows());
+  root.querySelector('[data-layout="columns"]').append(columns());
+  root.querySelector('[data-layout="groups"]').append(groups());
+})();
+</script>

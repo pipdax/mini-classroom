@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { type Preview, type ReviewDay, type Session, type Today, type Topic, api } from '../api';
 import { Icon } from '../components/Icon';
 import { SelectField } from '../components/SelectField';
+import { GenerationStatus } from '../components/GenerationStatus';
 import { SessionContents, useSessionStart } from '../components/SessionPreview';
 import { usePolling, useResource } from '../hooks';
 import { formatDay } from '../labels';
@@ -108,7 +109,7 @@ function ActionArea(props: {
             </button>
           ) : (
             <button type="button" className="btn primary large" onClick={() => run('build')} disabled={busy !== null}>
-              {busy === 'build' ? '正在构建，大约半分钟…' : '现在构建一节'}
+              {busy === 'build' ? '正在构建…' : '现在构建一节'}
             </button>
           )}
           <button type="button" className="btn large" onClick={() => setComposing(true)} disabled={busy !== null}>
@@ -116,6 +117,7 @@ function ActionArea(props: {
           </button>
         </div>
       )}
+      {busy && <GenerationStatus title={busy === 'build' ? '正在生成本节内容' : '正在准备本节学习'} description="正在根据你的学习进度准备讲解和题目，完成后会自动进入学习。" />}
       {(!preview.capped || preview.open) && <p className="muted small" style={{ marginTop: 10 }}>
         {preview.open
           ? '"构建新一节"会提前结束上一节，没做的项之后重新安排。'
@@ -166,9 +168,10 @@ function Composer(props: { open: Preview['open']; busy: boolean; error: string; 
       {open && <p className="notice" style={{ marginTop: 12 }}>上一节还有 {open.items.filter((i) => !i.done).length} 项没做，构建后上一节提前结束，没做的之后重新安排。</p>}
       <div className="actions-row">
         <button type="button" className="btn primary large" onClick={() => onBuild(guidance || undefined)} disabled={busy}>
-          {busy ? (guidance ? '正在按说明生成，大约半分钟到一分钟…' : '正在构建…') : guidance ? '按说明构建' : '直接构建'}
+          {busy ? (guidance ? '正在按说明生成…' : '正在构建…') : guidance ? '按说明构建' : '直接构建'}
         </button>
       </div>
+      {busy && <GenerationStatus title={guidance ? '正在按你的说明生成内容' : '正在生成本节内容'} description="正在准备这一节的讲解和题目，完成后会自动进入学习。" />}
       {error && <p className="error-text" style={{ marginTop: 8 }}>{error}</p>}
     </section>
   );

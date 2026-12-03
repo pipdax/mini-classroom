@@ -45,6 +45,10 @@ describe('主题目标确认界面', () => {
   it('正在确认时显示生成名称，阻止重复操作', () => {
     const html = render(draft, { busy: true, confirming: true });
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>正在生成主题名称/);
+    expect(html).toContain('role="status"');
+    expect(html).toContain('正在加入学习计划');
+    expect(html).not.toContain('待你确认');
+    expect(render()).not.toContain('generation-status');
   });
 
   it('未知基础如实显示，首页初始想法允许超过最终主题名称长度', () => {

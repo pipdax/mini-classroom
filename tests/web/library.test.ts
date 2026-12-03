@@ -61,6 +61,26 @@ describe('速查表与学习包界面', () => {
     expect(html).toContain('模型暂时无法连接');
     expect(html).toContain('使用 <code>|</code>');
     expect(html).not.toContain('disabled=""');
+    expect(html).not.toContain('generation-status');
+  });
+
+  it('速查表补充要点时展示生成反馈，同时保留已有正文和下载入口', () => {
+    vi.mocked(useResource).mockReturnValue(resource({ ...sheet, status: 'pending' }));
+    const html = renderToStaticMarkup(createElement(CheatsheetPanel, { topicId: 'topic-a', onChanged: vi.fn() }));
+    expect(html).toContain('generation-status');
+    expect(html).toContain('正在补充新学要点');
+    expect(html).toContain('使用 <code>|</code>');
+    expect(html).toContain('下载当前速查表');
+    expect(html).not.toContain('disabled=""');
+  });
+
+  it('补充进度读取失败时保留正文并提供重试，暂停展示生成动画', () => {
+    vi.mocked(useResource).mockReturnValue(resource({ ...sheet, status: 'pending' }, '暂时无法更新进度'));
+    const html = renderToStaticMarkup(createElement(CheatsheetPanel, { topicId: 'topic-a', onChanged: vi.fn() }));
+    expect(html).toContain('暂时无法更新进度');
+    expect(html).toContain('重新读取');
+    expect(html).toContain('使用 <code>|</code>');
+    expect(html).not.toContain('generation-status');
   });
 
   it('查找没有命中时解释结果，目录仍保留完整位置', () => {

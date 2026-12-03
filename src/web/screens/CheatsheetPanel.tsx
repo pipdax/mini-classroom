@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { orderedCheatsheetOutline } from '../../shared/cheatsheets';
 import { type Cheatsheet, type CheatsheetSummary, api, downloadText } from '../api';
 import { Icon } from '../components/Icon';
+import { GenerationStatus } from '../components/GenerationStatus';
 import { usePolling, useResource } from '../hooks';
 import { formatTime } from '../labels';
 import { cheatsheetFilename, filterCheatsheetSections } from '../library-content';
@@ -71,6 +72,7 @@ export function CheatsheetPanel({ topicId, onChanged }: { topicId: string; onCha
       </div>
       {resource.error && <p className="error-text library-status" role="alert">{resource.error} <button type="button" className="card-link" onClick={resource.reload}>重新读取</button></p>}
       {error && <p className="error-text library-status" role="alert">{error}</p>}
+      {sheet.status === 'pending' && !resource.error && <GenerationStatus compact title={sheet.entryCount ? '正在补充新学要点' : '正在整理知识要点'} description={sheet.entryCount ? '正在把新学的知识整理进速查表，已有内容可以继续查阅。' : '正在整理学过的知识点，完成后会自动显示在速查表中。'} />}
       {(sheet.status === 'failed' || (sheet.status === 'empty' && sheet.learnedCount > 0)) && <div className="library-status">
         {sheet.error && <p className="error-text">{sheet.error}</p>}
         <button type="button" className="btn" disabled={Boolean(busy)} onClick={() => void retry()}><Icon name="refresh" />{busy === 'retry' ? '正在提交…' : sheet.status === 'failed' ? '重试整理' : '整理已学知识'}</button>

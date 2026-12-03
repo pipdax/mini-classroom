@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { type Preview, type Session, api } from '../api';
 import { PURPOSE_LABEL } from '../labels';
+import { GenerationStatus } from './GenerationStatus';
 
 /** 首页和今天使用同一开始入口，恢复学习时不重建未完成的一节。 */
 export function useSessionStart(onStart: (session: Session, notice?: string) => void) {
@@ -43,7 +44,8 @@ export function SessionContents({ preview, limit = 6, remainingOnly = false }: {
   const shown = items.slice(0, limit);
 
   if (!preview) return <div className="rows" aria-label="正在读取学习内容">{[0, 1, 2].map((i) => <div key={i} className="row-card"><span className="skeleton line" style={{ width: '60%' }} /></div>)}</div>;
-  if (items.length === 0) return <div className="empty">{preview.open ? '本节内容已处理完，可以继续查看结果。' : preview.capped ? '今天已达到学习上限，可以回看已学内容。' : preview.preparing ? '内容正在后台准备，好了会自动显示。' : '暂时没有到期的复习，也没有备好的新知识点。'}</div>;
+  if (items.length === 0 && !preview.open && !preview.capped && preview.preparing) return <GenerationStatus compact title="正在准备下一节的内容" description="正在准备讲解和题目，好了会自动显示。你也可以先查看其他主题。" />;
+  if (items.length === 0) return <div className="empty">{preview.open ? '本节内容已处理完，可以继续查看结果。' : preview.capped ? '今天已达到学习上限，可以回看已学内容。' : '暂时没有到期的复习，也没有备好的新知识点。'}</div>;
 
   return (
     <div className="rows session-contents">

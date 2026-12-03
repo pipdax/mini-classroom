@@ -7,6 +7,7 @@ import { RichMarkdown } from '../RichMarkdown';
 import { TopicSection } from './MapScreen';
 import { TopicBrief } from '../components/TopicBrief';
 import { SelectField } from '../components/SelectField';
+import { GenerationStatus } from '../components/GenerationStatus';
 import { REVIEW_INTENSITIES, type ReviewIntensity } from '../../domain/review';
 
 const UNKNOWN = -1;
@@ -54,7 +55,7 @@ export function TopicScreen({ topicId, onTopicsChanged }: { topicId: string; onT
             {topic.graphStatus === 'ready'
               ? `${topic.total} 个知识点 · 已学会 ${topic.learned} · 下一步可学 ${topic.edge} · 今天到期 ${topic.due}${topic.excluded > 0 ? ` · 不学 ${topic.excluded}` : ''}`
               : topic.graphStatus === 'pending'
-                ? '知识图谱正在生成，大约一两分钟'
+                ? '正在为这个主题准备学习内容'
                 : '知识图谱生成失败'}
           </p>
         </div>
@@ -74,11 +75,18 @@ export function TopicScreen({ topicId, onTopicsChanged }: { topicId: string; onT
           </>}
         </div>
       </div>
+      {topic.graphStatus === 'pending' && <GenerationStatus
+        title="正在生成知识点"
+        description="正在根据学习目标梳理知识点和先后关系，可能需要一两分钟。完成后会自动显示，接着就可以开始摸底。"
+      />}
       {error && <p className="error-text" style={{ marginBottom: 12 }}>{error}</p>}
       {topic.learningBrief && <details className="topic-saved-brief"><summary>已确认的学习目标</summary><TopicBrief brief={topic.learningBrief} /></details>}
       {topic.status === 'paused' && <p className="notice" style={{ marginBottom: 16 }}>这个主题已暂停新学，复习按所选力度安排。</p>}
 
-      {topic.graphStatus === 'ready' && placement.data && !settled && (
+      {topic.graphStatus === 'ready' && placement.error && <p className="error-text" role="alert">
+        暂时无法更新摸底进度：{placement.error} <button type="button" className="card-link" onClick={placement.reload}>重新读取</button>
+      </p>}
+      {topic.graphStatus === 'ready' && !placement.error && placement.data && !settled && (
         <PlacementPanel topicId={topicId} state={placement.data} onChanged={refresh} />
       )}
 
@@ -155,23 +163,25 @@ export function TopicReviewSettings({ intensity, save }: { intensity: ReviewInte
 /** 摸底诊断：自述背景 → 后台备题 → 自适应作答（每题都有"不知道"）→ 结果 */
 function PlacementPanel({ topicId, state, onChanged }: { topicId: string; state: PlacementState; onChanged: () => void }) {
   const [background, setBackground] = useState(state.background ?? '');
-  const [busy, setBusy] = useState(false);
+  const [action, setAction] = useState<'begin' | 'answer' | 'skip' | null>(null);
+  const busy = action !== null;
   const [error, setError] = useState('');
   // 作答后用接口返回的最新进度；后台准备好题目时（轮询刷新）以外面传进来的为准
   const [view, setView] = useState<PlacementState>(state);
   useEffect(() => setView(state), [state]);
 
-  async function run(action: () => Promise<PlacementState>) {
-    setBusy(true);
+  async function run(kind: 'begin' | 'answer' | 'skip', request: () => Promise<PlacementState>) {
+    if (busy) return;
+    setAction(kind);
     setError('');
     try {
-      const next = await action();
+      const next = await request();
       setView(next);
       if (next.status !== 'testing') onChanged();
     } catch (e) {
       setError((e as Error).message);
     } finally {
-      setBusy(false);
+      setAction(null);
     }
   }
 
@@ -186,7 +196,7 @@ function PlacementPanel({ topicId, state, onChanged }: { topicId: string; state:
         )}
       </header>
 
-      {view.status === 'pending' && (
+      {view.status === 'pending' && action !== 'begin' && (
         <div className="grid">
           <div className="span-8 stack">
             <label className="field">
@@ -195,10 +205,10 @@ function PlacementPanel({ topicId, state, onChanged }: { topicId: string; state:
               <textarea className="textarea" rows={3} maxLength={500} value={background} onChange={(e) => setBackground(e.target.value)} placeholder="例如：写过两年 JavaScript，用过一点 TypeScript" />
             </label>
             <div className="actions-row" style={{ marginTop: 0 }}>
-              <button type="button" className="btn primary" disabled={busy} onClick={() => run(() => api.beginPlacement(topicId, background))}>
+              <button type="button" className="btn primary" disabled={busy} onClick={() => run('begin', () => api.beginPlacement(topicId, background))}>
                 开始摸底
               </button>
-              <button type="button" className="btn ghost" disabled={busy} onClick={() => run(() => api.skipPlacement(topicId))}>
+              <button type="button" className="btn ghost" disabled={busy} onClick={() => run('skip', () => api.skipPlacement(topicId))}>
                 跳过，从头学
               </button>
             </div>
@@ -211,7 +221,10 @@ function PlacementPanel({ topicId, state, onChanged }: { topicId: string; state:
         </div>
       )}
 
-      {view.status === 'preparing' && <p className="muted">正在根据你的背景准备摸底题，大约半分钟到一分钟，好了会自动显示。</p>}
+      {(view.status === 'preparing' || action === 'begin') && <GenerationStatus
+        title="正在准备摸底题"
+        description="正在根据你的学习背景选择合适的题目，可能需要半分钟到一分钟。准备好后会自动显示第一题。"
+      />}
 
       {view.status === 'testing' && view.question && (
         <div className="question">
@@ -228,18 +241,18 @@ function PlacementPanel({ topicId, state, onChanged }: { topicId: string; state:
           </div>
           <div className="options">
             {view.question.options.map((option, i) => (
-              <button key={i} type="button" className="option" disabled={busy} onClick={() => run(() => api.answerPlacement(topicId, view.question!.pointId, i))}>
+              <button key={i} type="button" className="option" disabled={busy} onClick={() => run('answer', () => api.answerPlacement(topicId, view.question!.pointId, i))}>
                 <span className="letter">{OPTION_LETTERS[i]}</span>
                 <span className="option-text">{option}</span>
               </button>
             ))}
-            <button type="button" className="option" disabled={busy} onClick={() => run(() => api.answerPlacement(topicId, view.question!.pointId, UNKNOWN))}>
+            <button type="button" className="option" disabled={busy} onClick={() => run('answer', () => api.answerPlacement(topicId, view.question!.pointId, UNKNOWN))}>
               <span className="letter">?</span>
               <span className="option-text">不知道</span>
             </button>
           </div>
           <div className="actions-row">
-            <button type="button" className="btn small ghost" disabled={busy} onClick={() => run(() => api.skipPlacement(topicId))}>
+            <button type="button" className="btn small ghost" disabled={busy} onClick={() => run('skip', () => api.skipPlacement(topicId))}>
               不做了，从头学
             </button>
           </div>

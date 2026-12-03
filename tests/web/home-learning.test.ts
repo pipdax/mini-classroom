@@ -76,7 +76,20 @@ describe('首页的今日学习入口', () => {
   it('准备中会说明后台状态，不把构建操作伪装成已经备好的学习', () => {
     const html = render({ ...ready, items: [], preparing: true });
     expect(html).toContain('正在准备');
+    expect(html).toContain('generation-status');
+    expect(html).toContain('role="status"');
     expect(html).not.toContain('开始今天的学习');
+  });
+
+  it('后台仍有任务时，可学习内容、已打开课程和每日上限优先展示，不被等待动画覆盖', () => {
+    expect(render({ ...ready, preparing: true })).not.toContain('generation-status');
+    const capped = { ...ready, items: [], preparing: true, capped: true };
+    expect(render(capped)).not.toContain('generation-status');
+    const open = { ...capped, open: { id: 'open', startedAt: '2026-10-23T00:00:00Z', items: [] } };
+    expect(render(open)).not.toContain('generation-status');
+    for (const preview of [capped, open]) {
+      expect(renderToStaticMarkup(createElement(SessionContents, { preview }))).not.toContain('generation-status');
+    }
   });
 
   it('首次加载和加载失败有不同反馈，失败时可以重试', () => {

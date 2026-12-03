@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { type FinishResult, type Session, type SessionItem, api } from '../api';
 import { AskPanel, type AskPanelHandle } from '../components/AskPanel';
 import { DomainReview } from '../components/DomainReview';
+import { GenerationStatus } from '../components/GenerationStatus';
 import { Icon } from '../components/Icon';
 import { SelectionToAsk } from '../components/SelectionToAsk';
 import { AnswerArea, type Draft, QuestionStem, canSubmit, initialDraft } from '../components/Questions';
@@ -316,6 +317,7 @@ function ItemView(props: {
         <span>· {item.topicTitle}</span>
         <span>· {item.formLabel}</span>
       </header>
+      {regenerating && <GenerationStatus title="正在重新生成这项内容" description="正在重新准备讲解和题目。生成成功后会自动替换，当前内容暂时保留。" />}
       <p className="task">
         <span className={`pill ${item.purpose === 'new' ? 'accent' : ''}`}>{PURPOSE_LABEL[item.purpose]}</span>
         <span style={{ flex: 1 }}>{taskOf(item)}</span>
@@ -359,6 +361,7 @@ function ItemView(props: {
           {error && <span className="error-text">{error}</span>}
         </div>
       )}
+      {submitting && question?.type !== 'mcq' && question?.type !== 'pick_line' && <GenerationStatus compact title="正在批改你的回答" description="正在核对回答并整理反馈，批改结果会自动显示。" />}
 
       {result && (
         <ResultView item={item} result={result} unknown={draft.choice === -1} onResult={onResult} onNext={onNext} isLast={isLast} busy={busy} onWorkingChange={onWorkingChange} />

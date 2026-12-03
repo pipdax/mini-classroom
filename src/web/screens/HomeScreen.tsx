@@ -4,6 +4,7 @@ import { Icon } from '../components/Icon';
 import { TopicAttachmentPicker, TopicAttachmentPreview, useTopicAttachments } from '../components/TopicAttachments';
 import { SessionContents, describeCounts, useSessionStart } from '../components/SessionPreview';
 import { usePolling, useResource } from '../hooks';
+import { GenerationStatus } from '../components/GenerationStatus';
 import { navigate, routeHash } from '../router';
 
 /** 首页承载探索、继续学习和历史入口，具体安排交给「今天」。 */
@@ -156,7 +157,7 @@ export function HomeLearning(props: { preview: Preview | null; error: string; ha
     showContents = true;
   } else if (preview.preparing) {
     title = '正在准备下一节';
-    message = '准备好后，具体内容会自动出现在这里。现在也可以添加新主题。';
+    showContents = true;
   } else {
     message = '暂时没有准备好的内容。可以先完成主题摸底，或在「今天」里构建新一节。';
   }
@@ -176,7 +177,8 @@ export function HomeLearning(props: { preview: Preview | null; error: string; ha
       </div>
       <div className="home-learning-action">
         {startLabel && <button type="button" className="btn primary large home-start" disabled={start.busy !== null} onClick={() => start.run('start')}>{start.busy ? '正在打开…' : startLabel}<Icon name="chevron" /></button>}
-        {showContents && !preview?.open && preview && <p className="home-counts muted small">{describeCounts(preview)}</p>}
+        {start.busy && <GenerationStatus compact title="正在准备本节学习" description="正在确认本节内容，准备好后会自动进入学习。" />}
+        {showContents && !preview?.open && preview && preview.items.length > 0 && <p className="home-counts muted small">{describeCounts(preview)}</p>}
         {start.error && <p className="error-text" role="alert">{start.error}</p>}
         <a className={`home-today-link ${preview?.capped && !preview.open ? 'btn primary' : 'card-link small'}`} href={routeHash({ name: 'today' })}>{todayLabel}<Icon name="chevron" /></a>
       </div>

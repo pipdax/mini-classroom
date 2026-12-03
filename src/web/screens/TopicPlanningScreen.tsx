@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, type TopicDraft } from '../api';
 import { TopicBrief } from '../components/TopicBrief';
+import { GenerationStatus } from '../components/GenerationStatus';
 import { TopicImages } from '../components/TopicImages';
 import { TopicAttachmentPicker, TopicAttachmentPreview, TopicDocuments, useTopicAttachments } from '../components/TopicAttachments';
 import { useResource } from '../hooks';
@@ -61,7 +62,7 @@ export function TopicPlanningScreen({ draftId, onTopicsChanged }: { draftId: str
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'end' });
-  }, [draft?.messages.length, error]);
+  }, [draft?.messages.length, error, action]);
 
   async function send(event: React.FormEvent) {
     event.preventDefault();
@@ -129,7 +130,7 @@ export function TopicPlanningScreen({ draftId, onTopicsChanged }: { draftId: str
             </article>
           ))}
         </div>
-        {action === 'reply' && <p className="topic-reply-status muted" role="status">正在梳理你的想法…</p>}
+        {action === 'reply' && <GenerationStatus compact title="正在梳理你的想法" description="正在结合你的描述和学习材料整理目标，回复会自动显示在这里。" />}
         {draft.brief && !pendingReply && <TopicPlanConfirmation draft={draft} busy={busy} confirming={action === 'confirm'} hasUnsentMessage={Boolean(message.trim() || attachments.count || attachments.reading)} onConfirm={confirm} onCorrect={() => input.current?.focus()} />}
         {error && <div className="topic-planning-error" role="alert"><p className="error-text">{error}</p>{pendingReply && !busy && <button type="button" className="btn" onClick={() => reply(draft)}>重试回复</button>}</div>}
         <form className="topic-composer" onSubmit={send} aria-busy={busy || attachments.reading}>
@@ -164,10 +165,11 @@ export function TopicPlanConfirmation({ draft, busy, confirming, hasUnsentMessag
   if (!draft.brief || draft.topicId || draft.messages.at(-1)?.role !== 'assistant') return null;
   return (
     <section className="panel topic-plan-confirmation" aria-labelledby="topic-plan-title">
-      <header><h2 id="topic-plan-title">这是你想达成的学习目标吗？</h2><span className="meta">待你确认</span></header>
+      <header><h2 id="topic-plan-title">这是你想达成的学习目标吗？</h2><span className="meta">{confirming ? '正在加入学习计划' : '待你确认'}</span></header>
       <TopicBrief brief={draft.brief} />
       <p className="muted small">{hasUnsentMessage ? '你还有未发送的补充，请先发送，再核对更新后的目标。' : '确认后会生成主题名称，加入学习计划，并准备摸底。'}</p>
       <div className="topic-plan-actions"><button type="button" className="btn primary" disabled={busy || hasUnsentMessage} onClick={onConfirm}>{confirming ? '正在生成主题名称…' : '确认并加入学习计划'}</button><button type="button" className="btn ghost" disabled={busy} onClick={onCorrect}>我想再调整</button></div>
+      {confirming && <GenerationStatus compact title="正在生成主题名称" description="正在将确认的目标加入学习计划，完成后会自动打开主题并生成知识点。" />}
     </section>
   );
 }

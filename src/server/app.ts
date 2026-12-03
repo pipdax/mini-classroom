@@ -173,6 +173,7 @@ export function createApp({ services, clock, frontendUrl, webRoot }: AppDeps) {
   app.get('/api/topics', (c) => c.json({ topics: learning.listTopics() }));
   app.post('/api/topics', async (c) => c.json(learning.startTopic((await body(c, TopicBody)).title, clock()), 201));
   app.patch('/api/topics/:id', async (c) => c.json(learning.updateTopic(c.req.param('id'), await body(c, TopicPatch), clock())));
+  app.delete('/api/topics/:id', (c) => c.json(knowledge.deleteTopic(c.req.param('id'), clock())));
 
   app.get('/api/topics/:id/placement', (c) => c.json(placement.status(c.req.param('id'), clock())));
   app.post('/api/topics/:id/placement', async (c) =>

@@ -8,9 +8,9 @@ import type { Settings } from '../settings';
 import type { CheatsheetScope } from '../jobs/handlers';
 import { requestClassification } from '../jobs/classify-domains';
 import { enqueue } from '../jobs/queue';
-import type { Db } from '../store/db';
+import type { Db, Executor } from '../store/db';
 import { getTopic, loadExistingKnowledge, loadPoints, loadStates, saveState, wasDecomposed } from '../store/repo';
-import { asks, askThreads, attempts, cheatsheets, domains, existingKnowledge, illustrations, items, knowledgePoints, memoryStates, placements, relations, sessionItems, sessions, topics } from '../store/schema';
+import { asks, askThreads, attempts, cheatsheets, domains, existingKnowledge, illustrations, items, jobs, knowledgePoints, memoryStates, placements, relations, sessionItems, sessions, topicDrafts, topics } from '../store/schema';
 import { LearningError, dayFormatter, dayRange, formLabel, itemBody, toRecord } from './views';
 
 export interface KnowledgeDeps {
@@ -154,17 +154,7 @@ export function createKnowledge({ db, settings }: KnowledgeDeps) {
     const point = db.select().from(knowledgePoints).where(eq(knowledgePoints.id, pointId)).get();
     if (!point) throw new LearningError('知识点不存在或已删除', 404);
     db.transaction((tx) => {
-      const pointItems = tx.select({ id: items.id }).from(items).where(eq(items.knowledgePointId, pointId));
-      const pointThreads = tx.select({ id: askThreads.id }).from(askThreads).where(eq(askThreads.knowledgePointId, pointId));
-      tx.delete(asks).where(or(eq(asks.knowledgePointId, pointId), inArray(asks.threadId, pointThreads))).run();
-      tx.delete(askThreads).where(eq(askThreads.knowledgePointId, pointId)).run();
-      tx.delete(attempts).where(inArray(attempts.itemId, pointItems)).run();
-      tx.delete(sessionItems).where(inArray(sessionItems.itemId, pointItems)).run();
-      tx.delete(illustrations).where(inArray(illustrations.itemId, pointItems)).run();
-      tx.delete(items).where(eq(items.knowledgePointId, pointId)).run();
-      tx.delete(relations).where(or(eq(relations.fromId, pointId), eq(relations.toId, pointId))).run();
-      tx.delete(memoryStates).where(eq(memoryStates.knowledgePointId, pointId)).run();
-      tx.delete(knowledgePoints).where(eq(knowledgePoints.id, pointId)).run();
+      deletePointContents(tx, [pointId]);
 
       const placement = tx.select().from(placements).where(eq(placements.topicId, point.topicId)).get();
       if (placement) {
@@ -175,6 +165,58 @@ export function createKnowledge({ db, settings }: KnowledgeDeps) {
         }).where(eq(placements.topicId, point.topicId)).run();
       }
       // 删除前置知识点后，后续知识点可能已经可以开始学习。
+      enqueue(tx, 'fill_pool', { now: now.toISOString() }, now, { dedupe: true });
+    });
+    return { ok: true };
+  }
+
+  /** 删除整个主题；混合课程只移除该主题的内容，共用的领域分类继续保留。 */
+  function deleteTopic(topicId: string, now: Date) {
+    if (!getTopic(db, topicId)) throw new LearningError('学习主题不存在或已删除', 404);
+    db.transaction((tx) => {
+      const pointIds = tx.select({ id: knowledgePoints.id }).from(knowledgePoints)
+        .where(eq(knowledgePoints.topicId, topicId)).all().map(point => point.id);
+      const pointIdSet = new Set(pointIds);
+      const pointItems = tx.select({ id: items.id }).from(items).where(inArray(items.knowledgePointId, pointIds));
+      const affectedSessionIds = tx.select({ id: sessions.id }).from(sessions).where(or(
+        eq(sessions.newTopicId, topicId),
+        inArray(sessions.id, tx.select({ id: sessionItems.sessionId }).from(sessionItems).where(inArray(sessionItems.itemId, pointItems))),
+      )).all().map(session => session.id);
+      const illustrationIds = new Set(tx.select({ id: illustrations.id }).from(illustrations)
+        .where(inArray(illustrations.itemId, pointItems)).all().map(image => image.id));
+      // 速查表是整篇生成的，无法可靠拆分其中某个主题的段落。
+      const sheetIds = tx.select({ id: cheatsheets.id, scope: cheatsheets.scope }).from(cheatsheets).all()
+        .filter(sheet => (sheet.scope as CheatsheetScope).topicIds.includes(topicId)).map(sheet => sheet.id);
+      const sheetIdSet = new Set(sheetIds);
+      const jobIds = tx.select().from(jobs).all().filter(job => {
+        const payload = job.payload as { topicId?: string; knowledgePointId?: string; illustrationId?: string; cheatsheetId?: string };
+        switch (job.type) {
+          case 'generate_graph':
+          case 'prepare_placement': return payload.topicId === topicId;
+          case 'decompose': return pointIdSet.has(payload.knowledgePointId ?? '');
+          case 'generate_illustration': return illustrationIds.has(payload.illustrationId ?? '');
+          case 'generate_cheatsheet': return sheetIdSet.has(payload.cheatsheetId ?? '');
+          default: return false;
+        }
+      }).map(job => job.id);
+      tx.delete(jobs).where(inArray(jobs.id, jobIds)).run();
+      deletePointContents(tx, pointIds);
+
+      const emptySessionIds = tx.select({ id: sessions.id }).from(sessions).where(and(
+        inArray(sessions.id, affectedSessionIds),
+        notExists(tx.select().from(sessionItems).where(eq(sessionItems.sessionId, sessions.id))),
+      )).all().map(session => session.id);
+      const emptyThreads = tx.select({ id: askThreads.id }).from(askThreads).where(inArray(askThreads.sessionId, emptySessionIds));
+      tx.delete(asks).where(or(inArray(asks.sessionId, emptySessionIds), inArray(asks.threadId, emptyThreads))).run();
+      tx.delete(askThreads).where(inArray(askThreads.sessionId, emptySessionIds)).run();
+      tx.delete(attempts).where(inArray(attempts.sessionId, emptySessionIds)).run();
+      tx.delete(sessions).where(inArray(sessions.id, emptySessionIds)).run();
+      tx.update(sessions).set({ newTopicId: null }).where(eq(sessions.newTopicId, topicId)).run();
+      tx.delete(placements).where(eq(placements.topicId, topicId)).run();
+      tx.delete(existingKnowledge).where(eq(existingKnowledge.topicId, topicId)).run();
+      tx.delete(topicDrafts).where(eq(topicDrafts.topicId, topicId)).run();
+      tx.delete(cheatsheets).where(inArray(cheatsheets.id, sheetIds)).run();
+      tx.delete(topics).where(eq(topics.id, topicId)).run();
       enqueue(tx, 'fill_pool', { now: now.toISOString() }, now, { dedupe: true });
     });
     return { ok: true };
@@ -467,6 +509,7 @@ export function createKnowledge({ db, settings }: KnowledgeDeps) {
     pointDetail,
     setLearningExcluded,
     deletePoint,
+    deleteTopic,
     reviewDays,
     dayReview,
     deleteHistoryItem,
@@ -481,3 +524,19 @@ export function createKnowledge({ db, settings }: KnowledgeDeps) {
 }
 
 export type Knowledge = ReturnType<typeof createKnowledge>;
+
+/** 在调用方的事务内，按引用顺序清理一组知识点的内容和记录。 */
+function deletePointContents(tx: Executor, pointIds: string[]): void {
+  if (pointIds.length === 0) return;
+  const pointItems = tx.select({ id: items.id }).from(items).where(inArray(items.knowledgePointId, pointIds));
+  const pointThreads = tx.select({ id: askThreads.id }).from(askThreads).where(inArray(askThreads.knowledgePointId, pointIds));
+  tx.delete(asks).where(or(inArray(asks.knowledgePointId, pointIds), inArray(asks.threadId, pointThreads))).run();
+  tx.delete(askThreads).where(inArray(askThreads.knowledgePointId, pointIds)).run();
+  tx.delete(attempts).where(inArray(attempts.itemId, pointItems)).run();
+  tx.delete(sessionItems).where(inArray(sessionItems.itemId, pointItems)).run();
+  tx.delete(illustrations).where(inArray(illustrations.itemId, pointItems)).run();
+  tx.delete(items).where(inArray(items.knowledgePointId, pointIds)).run();
+  tx.delete(relations).where(or(inArray(relations.fromId, pointIds), inArray(relations.toId, pointIds))).run();
+  tx.delete(memoryStates).where(inArray(memoryStates.knowledgePointId, pointIds)).run();
+  tx.delete(knowledgePoints).where(inArray(knowledgePoints.id, pointIds)).run();
+}

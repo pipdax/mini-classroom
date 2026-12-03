@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { type Session, type Topic, api } from './api';
 import { Icon, type IconName, Mark } from './components/Icon';
 import { OnboardingTour } from './components/OnboardingTour';
+import { TopicNavItem } from './components/TopicNavItem';
 import { useResource } from './hooks';
 import { TOUR_STEPS } from './onboarding';
 import { useReminders } from './reminders';
@@ -61,7 +62,15 @@ export function App() {
   // 开始的一节放在内存里；刷新学习页时由服务端恢复未完成的一节
   const [session, setSession] = useState<{ session: Session; notice?: string } | null>(null);
   const topics = useResource(() => api.listTopics().then((r) => r.topics), [route.name]);
+  const [topicRevision, setTopicRevision] = useState(0);
   useReminders();
+
+  function onTopicDeleted() {
+    setSession(null);
+    setTopicRevision(revision => revision + 1);
+    navigate({ name: 'home' });
+    void topics.reload();
+  }
 
   useEffect(() => setMenuOpen(false), [route]);
   useEffect(() => {
@@ -95,7 +104,7 @@ export function App() {
   }
 
   // 认知星图占满整个窗口，侧栏收进左上角的下拉菜单
-  if (route.name === 'starmap') return <StarMapScreen pointId={route.pointId} knownId={route.knownId} domainId={route.domainId} menu={<NavDropdown route={route} topics={topics.data ?? []} />} />;
+  if (route.name === 'starmap') return <StarMapScreen pointId={route.pointId} knownId={route.knownId} domainId={route.domainId} menu={<NavDropdown route={route} topics={topics.data ?? []} onTopicDeleted={onTopicDeleted} />} />;
 
   const startSession = (next: Session, notice?: string) => {
     setSession({ session: next, notice });
@@ -121,7 +130,7 @@ export function App() {
               {item.label}
             </a>
           ))}
-          <TopicNav topics={topics.data ?? []} route={route} />
+          <TopicNav topics={topics.data ?? []} route={route} onDeleted={onTopicDeleted} />
         </div>
         <div className="sidebar-bottom">
           <div className="sidebar-preferences" role="group" aria-label="设置与个性化">
@@ -145,7 +154,7 @@ export function App() {
         </header>
         <main className="canvas">
           {route.name === 'home' && tourSaveError && <p className="error-text" role="alert">{tourSaveError} <button type="button" className="card-link" onClick={() => void saveTourStatus()}>重试保存</button></p>}
-          {route.name === 'home' && <HomeScreen topics={topics.data} topicsError={topics.error} onTopicsChanged={topics.reload} onStart={startSession} onOpenTutorial={() => setTourIndex(0)} />}
+          {route.name === 'home' && <HomeScreen key={topicRevision} topics={topics.data} topicsError={topics.error} onTopicsChanged={topics.reload} onStart={startSession} onOpenTutorial={() => setTourIndex(0)} />}
           {route.name === 'today' && <TodayScreen topics={topics.data} onTopicsChanged={topics.reload} onStart={startSession} />}
           {route.name === 'history' && <HistoryScreen key={route.topicId ?? 'all'} topicId={route.topicId} month={route.month} topics={topics.data} topicsError={topics.error} onTopicsChanged={topics.reload} />}
           {route.name === 'review' && <DayReviewPage key={`${route.day}:${route.topicId ?? ''}`} day={route.day} topicId={route.topicId} />}
@@ -170,13 +179,14 @@ function isCurrent(route: Route, target: Route): boolean {
 }
 
 /** 全屏页面用的下拉菜单：内容与侧栏相同，点外面或按 Esc 收起 */
-function NavDropdown({ route, topics }: { route: Route; topics: Topic[] }) {
+function NavDropdown({ route, topics, onTopicDeleted }: { route: Route; topics: Topic[]; onTopicDeleted: () => void }) {
   const [open, setOpen] = useState(false);
+  const [topicActionsOpen, setTopicActionsOpen] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => setOpen(false), [route]);
   useEffect(() => {
-    if (!open) return;
+    if (!open || topicActionsOpen) return;
     const onPointerDown = (e: PointerEvent) => {
       if (!boxRef.current?.contains(e.target as Node)) setOpen(false);
     };
@@ -189,7 +199,7 @@ function NavDropdown({ route, topics }: { route: Route; topics: Topic[] }) {
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [open]);
+  }, [open, topicActionsOpen]);
 
   return (
     <div className="nav-dropdown" ref={boxRef}>
@@ -204,7 +214,7 @@ function NavDropdown({ route, topics }: { route: Route; topics: Topic[] }) {
               {item.label}
             </a>
           ))}
-          <TopicNav topics={topics} route={route} />
+          <TopicNav topics={topics} route={route} onDeleted={onTopicDeleted} onActionsOpenChange={setTopicActionsOpen} />
           <div className="nav-dropdown-divider" />
           {PREFERENCES_NAV.map((item) => (
             <a key={item.label} className="nav-item" href={routeHash(item.route)} onClick={() => setOpen(false)}>
@@ -218,31 +228,20 @@ function NavDropdown({ route, topics }: { route: Route; topics: Topic[] }) {
   );
 }
 
-const PLACEMENT_STATE: Record<string, string> = { pending: '待摸底', preparing: '准备摸底', testing: '摸底中' };
-
 /** 侧栏里的学习主题：每个主题是一个页面 */
-function TopicNav({ topics, route }: { topics: Topic[]; route: Route }) {
+function TopicNav({ topics, route, onDeleted, onActionsOpenChange }: {
+  topics: Topic[];
+  route: Route;
+  onDeleted: () => void;
+  onActionsOpenChange?: (open: boolean) => void;
+}) {
   if (topics.length === 0) return null;
-  const stateOf = (t: Topic) => {
-    if (t.graphStatus === 'pending') return '生成中';
-    if (t.graphStatus === 'failed') return '生成失败';
-    if (t.status === 'paused') return '暂停';
-    return PLACEMENT_STATE[t.placementStatus] ?? '';
-  };
   return (
     <>
       <div className="group-label">学习主题</div>
       {topics.map((t) => (
-        <a
-          key={t.id}
-          className="nav-item"
-          href={routeHash({ name: 'topic', topicId: t.id })}
-          aria-current={route.name === 'topic' && route.topicId === t.id ? 'page' : undefined}
-        >
-          <Icon name="topic" />
-          <span className="topic-name">{t.title}</span>
-          <span className="count">{stateOf(t)}</span>
-        </a>
+        <TopicNavItem key={t.id} topic={t} current={route.name === 'topic' && route.topicId === t.id}
+          onDeleted={onDeleted} onActionsOpenChange={onActionsOpenChange} />
       ))}
     </>
   );

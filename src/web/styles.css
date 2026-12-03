@@ -86,6 +86,12 @@ a { color: inherit; text-decoration: none; }
 .nav-item[aria-current="page"] { background: var(--active); color: var(--text); }
 .nav-item .count { margin-left: auto; flex: none; white-space: nowrap; font-size: var(--fs-small); color: var(--muted); font-variant-numeric: tabular-nums; }
 .nav-item .topic-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topic-nav-item { user-select: none; -webkit-user-select: none; }
+.topic-menu-positioner { z-index: 90; }
+.topic-menu { min-width: 144px; padding: 5px; border: 1px solid var(--border); border-radius: 12px; background: var(--ground); box-shadow: 0 8px 24px rgb(31 32 29 / 14%); }
+.topic-menu-delete { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 10px 12px; border-radius: 8px; color: var(--negative); cursor: pointer; outline: none; }
+.topic-menu-delete[data-highlighted] { background: var(--active); }
+.topic-menu-delete svg { width: 16px; height: 16px; flex: none; }
 .sidebar-scroll { flex: 1; min-height: 0; overflow-y: auto; }
 .sidebar-bottom { flex: none; display: grid; gap: 12px; padding-top: 12px; }
 .sidebar-preferences { display: grid; gap: 2px; border-top: 1px solid var(--border); padding-top: 8px; }

@@ -93,6 +93,7 @@ export const api = {
   confirmTopicDraft: (id: string, revision: number) => request<{ topicId: string }>('POST', `/api/topic-drafts/${id}/confirm`, { revision }),
   updateTopic: (topicId: string, patch: Parameters<Learning['updateTopic']>[1]) =>
     request<Topic>('PATCH', `/api/topics/${topicId}`, patch),
+  deleteTopic: (topicId: string) => request<{ ok: boolean }>('DELETE', `/api/topics/${topicId}`),
 
   placement: (topicId: string) => request<PlacementState>('GET', `/api/topics/${topicId}/placement`),
   beginPlacement: (topicId: string, background: string) =>

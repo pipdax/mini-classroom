@@ -71,6 +71,9 @@ export async function classifyPending(deps: { db: Db; model: StructuredModel; cl
       continue;
     }
 
+    // 生成期间整批内容可能已随主题删除，不再为它们新建空领域。
+    const pendingIds = new Set(pendingClassification(db).map(item => item.id));
+    if (!batch.some(item => pendingIds.has(item.id))) continue;
     const plan = planClassification(tree, new Map([...domainRef].map(([id, ref]) => [ref, id])), proposal, randomUUID);
     const now = clock();
     db.transaction((tx) => {

@@ -75,10 +75,11 @@ export function createHandlers(deps: HandlerDeps): JobHandlers {
       async run(payload) {
         const { topicId } = payload as GenerateGraphPayload;
         const topic = getTopic(db, topicId);
-        if (!topic) throw new Error(`主题不存在：${topicId}`);
+        if (!topic) return;
         if (topic.graphStatus === 'ready') return;
         try {
           const graph = await generateGraph(model, topic.title, topic.learningBrief);
+          if (!getTopic(db, topicId)) return;
           saveGraph(db, topicId, graph, clock());
           requestClassification(db, clock());
         } catch (error) {
@@ -119,6 +120,7 @@ export function createHandlers(deps: HandlerDeps): JobHandlers {
             points: points.map((p) => ({ id: p.id, title: p.title, summary: p.summary })),
             probeIds,
           });
+          if (getTopic(db, topicId)?.placementStatus !== 'preparing') return;
           const now = clock();
           const currentIds = new Set(loadPoints(db).filter((point) => point.topicId === topicId && !point.excluded).map((point) => point.id));
           db.transaction((tx) => {

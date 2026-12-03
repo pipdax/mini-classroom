@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>微课堂功能局部界面</title>
+  <style>
+    :root { color-scheme: light; --ui-bg:#fff; --ui-surface:#f2f5f2; --ui-soft:#e7efeb; --ui-text:#1f201d; --ui-muted:#5e605b; --ui-border:#dce3dc; --ui-accent:#1b6e66; --ui-primary:#1f201d; --ui-primary-text:#fff; --ui-selected:#dceee7; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:#fff; color:var(--ui-text); font:13px/1.5 "PingFang SC","Microsoft YaHei",system-ui,sans-serif; }
+    main { max-width:1024px; margin:auto; }
+    h1 { margin:24px 0 12px; font-size:24px; font-weight:500; }
+    .feature-board { background:var(--ui-bg); margin-bottom:32px; }
+    table { width:100%; table-layout:fixed; border-collapse:collapse; }
+    th,td { padding:10px; border:1px solid var(--ui-border); text-align:left; vertical-align:top; }
+    th { width:128px; background:var(--ui-surface); font-weight:500; }
+    .stage-name { display:grid; gap:10px; padding:8px 0; }
+    .stage-name b { font-size:24px; font-weight:500; color:var(--ui-accent); }
+    .stage-name span { font-size:15px; line-height:1.6; }
+    .cell-heading { min-height:28px; display:flex; align-items:center; margin-bottom:10px; font-weight:500; }
+    .mini { min-width:0; height:240px; padding:13px; border:1px solid var(--ui-border); border-radius:10px; background:var(--ui-surface); overflow-wrap:anywhere; }
+    .mini h3 { margin:0 0 9px; font-size:15px; line-height:1.5; font-weight:500; }
+    .mini h4 { margin:0 0 5px; font-size:13px; font-weight:500; }
+    .mini p { margin:0 0 8px; }
+    .mini strong { font-weight:500; }
+    .muted { color:var(--ui-muted); font-size:12px; line-height:1.5; }
+    .bar { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; }
+    .bar h3 { margin:0; }
+    .field { display:grid; gap:5px; margin-bottom:9px; }
+    input:not([type="radio"]):not([type="checkbox"]),textarea,select { width:100%; min-width:0; padding:9px 10px; border:1px solid var(--ui-border); border-radius:7px; background:var(--ui-bg); color:var(--ui-text); font:inherit; resize:none; }
+    textarea { height:62px; }
+    textarea.tall { height:112px; }
+    input[type="radio"],input[type="checkbox"] { margin:0; accent-color:var(--ui-accent); }
+    button { min-height:30px; padding:5px 10px; border:1px solid var(--ui-border); border-radius:16px; background:var(--ui-bg); color:var(--ui-text); font:inherit; }
+    button.primary { background:var(--ui-primary); border-color:var(--ui-primary); color:var(--ui-primary-text); }
+    button.selected { background:var(--ui-selected); border-color:var(--ui-accent); color:var(--ui-accent); }
+    .actions { display:flex; gap:7px; align-items:center; flex-wrap:wrap; }
+    .actions.compact { gap:4px; }
+    .actions.compact button { padding:4px 8px; }
+    .mini .actions input:not([type="checkbox"]) { flex:1; width:0; min-width:0; }
+    .tag { display:inline-flex; align-items:center; padding:2px 6px; border-radius:5px; background:var(--ui-soft); color:var(--ui-accent); font-size:11px; white-space:nowrap; }
+    .attachment { display:flex; align-items:center; gap:11px; padding:10px; margin:10px 0; border:1px solid var(--ui-border); border-radius:8px; background:var(--ui-bg); }
+    .paper-preview { width:44px; height:54px; flex:none; padding:7px 5px; border:1px solid var(--ui-border); border-radius:3px; background:var(--ui-surface); display:grid; gap:5px; }
+    .paper-preview i { display:block; height:3px; background:var(--ui-border); }
+    .attachment-text { min-width:0; }
+    .bubble { padding:8px 10px; border-radius:8px; margin-bottom:8px; background:var(--ui-bg); }
+    .bubble.user { margin-left:26px; background:var(--ui-soft); }
+    .mini[data-scene="clarify"] .bubble { padding:6px 8px; margin-bottom:6px; }
+    .speaker { display:block; color:var(--ui-muted); font-size:11px; margin-bottom:3px; }
+    dl { display:grid; grid-template-columns:54px 1fr; gap:7px 8px; margin:0 0 10px; }
+    dt { color:var(--ui-muted); } dd { margin:0; }
+    .item-row { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px; margin-bottom:6px; border:1px solid var(--ui-border); border-radius:7px; background:var(--ui-bg); }
+    .item-row.active { background:var(--ui-soft); border-color:var(--ui-accent); }
+    .option { display:flex; align-items:center; gap:7px; margin-bottom:6px; padding:7px 9px; border:1px solid var(--ui-border); border-radius:7px; background:var(--ui-bg); }
+    .option.selected { border-color:var(--ui-accent); background:var(--ui-selected); }
+    .option input { flex:none; }
+    blockquote { margin:0 0 10px; padding:8px 10px; border-left:3px solid var(--ui-accent); background:var(--ui-soft); }
+    .verdict { color:var(--ui-accent); font-size:16px; font-weight:500; margin-bottom:8px; }
+    .feedback { padding:10px; background:var(--ui-bg); border-radius:7px; margin-bottom:9px; }
+    .rule { height:1px; background:var(--ui-border); margin:10px 0; }
+    .lesson-diagram { width:100%; height:92px; display:block; margin:8px 0; }
+    svg text { fill:var(--ui-text); font-family:inherit; }
+    .lesson-diagram .node { fill:var(--ui-bg); stroke:var(--ui-border); }
+    .lesson-diagram .active { fill:var(--ui-soft); stroke:var(--ui-accent); }
+    .lesson-diagram .edge { fill:none; stroke:var(--ui-accent); stroke-width:1.5; }
+    .star-map { width:100%; height:158px; display:block; background:var(--ui-bg); border:1px solid var(--ui-border); border-radius:8px; }
+    .star-map .domain { fill:var(--ui-soft); }
+    .star-map .edge { fill:none; stroke:#9bbdb0; stroke-width:1.5; }
+    .star-map .point { fill:var(--ui-accent); stroke:var(--ui-bg); stroke-width:2; }
+    .star-map .future { fill:#b7d9d3; }
+    .star-map .focus { fill:none; stroke:var(--ui-accent); stroke-width:2; }
+    .star-map text { font-size:13px; }
+    .mini-chart { display:flex; gap:5px; height:6px; margin:12px 0; }
+    .mini-chart span { flex:1; background:var(--ui-border); border-radius:3px; }
+    .mini-chart .done { background:var(--ui-accent); }
+    .stage-dots { display:flex; gap:7px; margin:8px 0; }
+    .stage-dots span { width:24px; height:8px; border-radius:2px; background:var(--ui-border); }
+    .stage-dots .on { background:var(--ui-accent); }
+    .check { display:flex; align-items:center; gap:7px; margin:8px 0; }
+    .small-table { width:100%; font-size:12px; margin:8px 0; }
+    .small-table th,.small-table td { width:auto; padding:6px 4px; border-width:0 0 1px; background:transparent; }
+    .file-name { padding:8px 9px; margin:8px 0; border:1px solid var(--ui-border); border-radius:7px; background:var(--ui-bg); font-size:12px; }
+    .footnote { margin:0; padding:10px 12px; color:var(--ui-muted); font-size:12px; background:var(--ui-bg); }
+    .setting-gap { margin-top:12px; }
+    @media(max-width:700px) {
+      .feature-board>table,.feature-board>table>tbody,.feature-board>table>tbody>tr,.feature-board>table>tbody>tr>th,.feature-board>table>tbody>tr>td { display:block; width:100%; }
+      .stage-name { display:flex; align-items:center; gap:12px; }
+      .mini { height:auto; min-height:240px; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <h1>学习流程</h1><section id="learning-flow" class="feature-board" aria-label="学习流程的十二个局部界面"></section>
+  <h1>信息展示</h1><section id="knowledge-views" class="feature-board" aria-label="信息展示的九个局部界面"></section>
+  <h1>个性化设置</h1><section id="personalization" class="feature-board" aria-label="个性化设置的九个局部界面"></section>
+  <h1>导入导出</h1><section id="import-export" class="feature-board" aria-label="导入导出的十二个局部界面"></section>
+</main>
+<template id="feature-scenes">
+  <!-- 学习流程沿用已选定的横向步骤表。 -->
+<div data-scene="goal" data-name="输入学习目标" class="mini" inert>
+      <h3>你想学什么？</h3>
+      <p class="muted">一个领域，或一个想弄懂的问题。</p>
+      <label class="field"><span>学习目标</span><input value="学会制作会议纪要 Skill" readonly aria-label="学习目标示例"></label>
+      <div class="actions"><button type="button">＋ 添加资料</button><button type="button" class="primary">添加主题</button></div>
+      <div class="rule"></div><p class="muted">先聊清楚，再开始学。</p>
+    </div>
+    <div data-scene="attachment" data-name="附加参考图片" class="mini" inert>
+      <h3>补充学习材料</h3>
+      <input value="参考这张纪要，教我写 Skill" readonly aria-label="带图片的学习目标示例">
+      <div class="attachment"><div class="paper-preview" aria-label="会议纪要图片缩略示意"><i></i><i></i><i></i><i></i><i></i></div><div class="attachment-text"><div>会议纪要.png</div><span class="muted">已添加 1 张图片</span></div></div>
+      <div class="actions"><button type="button">＋ 添加图片</button><button type="button" class="primary">添加主题</button></div>
+    </div>
+    <div data-scene="clarify" data-name="对话澄清用途" class="mini" inert>
+      <h3>先聊清楚，你想学会什么。</h3>
+      <div class="bubble"><span class="speaker">微课堂</span>想处理什么材料？以前写过 Skill 吗？</div>
+      <div class="bubble user"><span class="speaker">你</span>会议记录；会用 AI，没写过 Skill。</div>
+      <div class="actions"><input value="希望先学基本写法" readonly aria-label="补充目标示例"><button type="button" class="primary">发送</button></div>
+    </div>
+    <div data-scene="confirm" data-name="核对学习计划" class="mini" inert>
+      <div class="bar"><h3>核对学习目标</h3><span class="tag">待你确认</span></div>
+      <dl><dt>目的</dt><dd>写出会议纪要 Skill</dd><dt>范围</dt><dd>用途、触发条件、输出格式</dd><dt>基础</dt><dd>会用 AI，初次编写 Skill</dd></dl>
+      <div class="actions"><button type="button" class="primary">确认并加入学习计划</button><button type="button">我想再调整</button></div>
+    </div>
+    <div data-scene="placement" data-name="摸底确定起点" class="mini" inert>
+      <div class="bar"><h3>开始前先做个摸底</h3><span class="muted">约 3 分钟</span></div>
+      <label class="field"><span>用一两句话说说你的背景</span><textarea readonly aria-label="摸底背景示例">会写提示词，还没有编写过 Skill。</textarea></label>
+      <div class="actions"><button type="button" class="primary">开始摸底</button><button type="button">跳过，从头学</button></div>
+      <p class="muted" style="margin-top:9px">根据已有基础，找到学习起点。</p>
+    </div>
+    <div data-scene="points" data-name="查看知识点" class="mini" inert>
+      <div class="bar"><h3>会议纪要 Skill</h3><span class="tag">知识点</span></div>
+      <div class="item-row"><span>明确 Skill 用途</span><span class="tag">理解</span></div>
+      <div class="item-row active"><span>写清触发条件</span><span class="tag">可学</span></div>
+      <div class="item-row"><span>约定输出格式</span><span class="muted">未学</span></div>
+      <p class="muted">按掌握情况查看接下来可学什么。</p>
+    </div>
+    <div data-scene="lesson" data-name="阅读图文讲解" class="mini" inert>
+      <div class="bar"><h3>写清触发条件</h3><span class="tag">新学</span></div>
+      <p>触发条件说明：什么任务需要使用这个 Skill。</p>
+      <svg class="lesson-diagram" viewBox="0 0 280 92" role="img" aria-label="有会议记录且需要整理纪要时，使用会议纪要 Skill；只想闲聊时不使用。">
+        <rect class="node" x="1" y="22" width="74" height="47" rx="7"></rect><text x="38" y="43" text-anchor="middle" font-size="12">用户请求</text><text x="38" y="59" text-anchor="middle" font-size="11">判断任务</text>
+        <path class="edge" d="M75 45H91V22H140M91 45V72H140"></path><text x="112" y="15" font-size="10" text-anchor="middle">整理纪要</text><text x="112" y="90" font-size="10" text-anchor="middle">只是闲聊</text>
+        <rect class="active" x="143" y="4" width="134" height="35" rx="7"></rect><text x="210" y="26" text-anchor="middle" font-size="12">使用会议纪要 Skill</text><rect class="node" x="143" y="54" width="134" height="35" rx="7"></rect><text x="210" y="76" text-anchor="middle" font-size="12">不使用这个 Skill</text>
+      </svg>
+      <div class="actions"><button type="button">有疑问？问一下</button></div>
+    </div>
+    <div data-scene="question" data-name="完成当场小题" class="mini" inert>
+      <div class="bar"><h3>当场练一下</h3><span class="muted">选择题</span></div>
+      <p>哪条触发条件更清楚？</p>
+      <label class="option"><input type="radio" disabled><span>A．需要帮助时使用</span></label>
+      <label class="option selected"><input type="radio" checked disabled><span>B．收到会议记录，需提炼待办时使用</span></label>
+      <div class="actions"><button type="button" class="primary">提交答案</button><button type="button">不知道</button></div>
+    </div>
+    <div data-scene="ask" data-name="选中内容追问" class="mini" inert>
+      <div class="bar"><h3>随时提问</h3><span class="muted">当前知识点</span></div>
+      <blockquote>触发条件限定了 Skill 的使用范围。</blockquote>
+      <label class="field"><textarea readonly aria-label="追问内容示例">“需要帮助时使用”为什么太宽泛？</textarea></label>
+      <div class="actions"><button type="button" class="primary">发送</button><span class="muted">结合所选内容回答</span></div>
+    </div>
+    <div data-scene="review" data-name="完成复习练习" class="mini" inert>
+      <div class="bar"><h3>写清触发条件</h3><span class="tag">复习 · 简答</span></div>
+      <p>给“会议纪要 Skill”写一条明确的触发条件。</p>
+      <label class="field"><textarea readonly aria-label="复习作答示例">收到会议记录，需要提炼决策和待办事项时使用。</textarea></label>
+      <div class="actions"><button type="button" class="primary">提交答案</button><button type="button">不知道</button></div>
+    </div>
+    <div data-scene="feedback" data-name="查看批改反馈" class="mini" inert>
+      <div class="verdict">✓ 答对了</div>
+      <div class="feedback">你同时写清了输入材料和任务目标，比“需要帮助时使用”更明确。</div>
+      <details><summary>参考答案（只作对照）</summary><p>提供会议记录，且需要提炼决策与待办时使用。</p></details>
+      <div class="rule"></div><p class="muted">结合反馈，确认自己理解了哪里。</p>
+    </div>
+    <div data-scene="rating" data-name="自评掌握程度" class="mini" inert>
+      <div class="verdict">✓ 答对了</div>
+      <p>回答起来感觉：</p>
+      <div class="actions" style="margin:12px 0"><button type="button">困难</button><button type="button" class="selected">良好</button><button type="button">轻松</button></div>
+      <p class="muted">影响后续复习安排</p>
+      <div class="rule"></div><p>作答与自评，帮助安排后续课堂。</p>
+      <p class="muted">复习形式与频率也取决于复习强度。</p>
+    </div>
+
+  <div data-scene="map-overview" data-name="查看主题进度" class="mini" inert>
+    <h3>认知地图</h3><p class="muted">已学 2 / 3 · 待复习 1 · 可学 1</p>
+    <div class="item-row"><strong>会议纪要 Skill</strong><span class="tag">2 / 3 已学</span></div>
+    <div class="mini-chart" aria-label="三个知识点已学两个"><span class="done"></span><span class="done"></span><span></span></div>
+    <h4>接下来</h4><div class="item-row"><span>写清触发条件</span><span class="tag">到期复习</span></div>
+    <p class="muted">从主题查看掌握情况与后续内容。</p>
+  </div>
+  <div data-scene="map-points" data-name="辨认知识点状态" class="mini" inert>
+    <h3>会议纪要 Skill · 知识点</h3>
+    <div class="item-row"><span>明确 Skill 用途</span><span class="tag">保持</span></div>
+    <div class="item-row active"><span>写清触发条件</span><span class="tag">回忆 · 到期</span></div>
+    <div class="item-row"><span>约定输出格式</span><span class="tag">未学 · 可学</span></div>
+    <p class="muted">点开知识点，查看详情与学习记录。</p>
+  </div>
+  <div data-scene="map-record" data-name="回看作答与反馈" class="mini" inert>
+    <div class="bar"><h3>写清触发条件</h3><span class="tag">回忆</span></div>
+    <h4>作答留档 · 2 次</h4><div class="feedback"><p>第 2 次 · 答对 · 自评良好</p><p class="muted">“收到会议记录，需要整理待办时使用。”</p></div>
+    <p class="muted">反馈：输入材料和使用场景都很明确。</p>
+    <div class="actions"><button type="button">重新学习</button><button type="button">设为不学</button></div>
+  </div>
+  <div data-scene="star-overview" data-name="探索领域与联系" class="mini" inert>
+    <div class="bar"><h3>认知星图</h3><span class="tag">全部主题</span></div>
+    <svg class="star-map" viewBox="0 0 280 158" role="img" aria-label="AI 应用和表达写作两个领域中的知识点与联系示意">
+      <ellipse class="domain" cx="89" cy="89" rx="73" ry="54"></ellipse><ellipse class="domain" cx="218" cy="86" rx="47" ry="58"></ellipse>
+      <path class="edge" d="M50 89L112 66L126 123M112 66L209 66L230 116"></path>
+      <circle class="point" cx="50" cy="89" r="6"></circle><circle class="point" cx="112" cy="66" r="6"></circle><circle class="point future" cx="126" cy="123" r="6"></circle><circle class="point" cx="209" cy="66" r="6"></circle><circle class="point future" cx="230" cy="116" r="6"></circle>
+      <text x="32" y="72">用途</text><text x="93" y="48">触发</text><text x="103" y="146">输出</text><text x="194" y="48">摘要</text><text x="210" y="142">结构</text><text x="26" y="23">AI 应用</text><text x="185" y="23">表达写作</text>
+    </svg><p class="muted" style="margin-top:7px">拖动、缩放，查看知识分布。</p>
+  </div>
+  <div data-scene="star-search" data-name="筛选主题与定位" class="mini" inert>
+    <div class="actions compact"><button type="button" class="selected">会议纪要 Skill</button><button type="button">全部</button></div>
+    <label class="field setting-gap"><span>搜索知识点、已有知识或领域</span><input value="写清触发条件" readonly aria-label="星图搜索示例"></label>
+    <div class="item-row active"><span>写清触发条件</span><span class="tag">定位</span></div>
+    <p class="muted">选中主题后，聚焦该主题的知识点；搜索可定位具体内容。</p>
+  </div>
+  <div data-scene="star-detail" data-name="打开节点详情" class="mini" inert>
+    <div class="bar"><h3>写清触发条件</h3><span class="muted">收起</span></div>
+    <p class="muted">会议纪要 Skill</p><div class="actions"><span class="tag">回忆</span><span class="muted">下次复习：明天</span></div>
+    <p class="setting-gap">用输入材料与任务目标，明确 Skill 的使用边界。</p>
+    <dl><dt>所属领域</dt><dd>AI 应用</dd><dt>前置</dt><dd>明确 Skill 用途</dd></dl>
+    <div class="actions"><button type="button">重新学习</button><button type="button">设为不学</button></div>
+  </div>
+  <div data-scene="sheet-topic" data-name="按主题打开资料" class="mini" inert>
+    <h3>速查表与导出</h3><div class="actions compact"><button type="button" class="selected">速查表</button><button type="button">主题学习包</button></div>
+    <label class="field setting-gap"><span>学习主题</span><select aria-label="速查表主题"><option>会议纪要 Skill</option></select></label>
+    <p class="muted">每个主题一份，新学的知识会自动补入。</p><span class="tag">已整理 2 个知识点</span>
+  </div>
+  <div data-scene="sheet-search" data-name="用关键词查找" class="mini" inert>
+    <h3>查找知识要点</h3><input value="触发条件" readonly aria-label="速查表搜索示例"><p class="muted setting-gap">找到 1 个知识点</p>
+    <div class="feedback"><h4>写清触发条件</h4><p>明确输入材料和使用场景，避免“需要帮助时使用”这类宽泛描述。</p></div>
+  </div>
+  <div data-scene="sheet-outline" data-name="沿目录回看要点" class="mini" inert>
+    <h3>知识目录 · 3 个知识点</h3>
+    <div class="item-row"><span>明确 Skill 用途</span></div><div class="item-row active"><span>写清触发条件</span></div><div class="item-row"><span>约定输出格式</span><span class="muted">未学</span></div>
+    <p class="muted">点已学知识跳到要点；未学内容保留目录位置。</p>
+  </div>
+
+  <div data-scene="pace" data-name="安排每节学习量" class="mini" inert>
+    <h3>学习节奏</h3><p>一节的时长</p><div class="actions compact"><button type="button">5 分钟</button><button type="button" class="selected">10 分钟</button><button type="button">15 分钟</button><button type="button">20 分钟</button></div>
+    <p class="setting-gap">每节最多的新知识点</p><div class="actions compact"><button type="button">1 个</button><button type="button" class="selected">2 个</button><button type="button">3 个</button><button type="button">4 个</button><button type="button">5 个</button></div>
+    <p class="muted setting-gap">根据复习量安排新学内容。</p>
+  </div>
+  <div data-scene="reminders" data-name="设置提醒时段" class="mini" inert>
+    <h3>提醒时段</h3><div class="actions"><button type="button">13:30　删除</button></div>
+    <div class="actions setting-gap"><input value="20:30" readonly aria-label="提醒时间示例"><button type="button">添加时段</button></div>
+    <div class="rule"></div><div class="bar"><span>系统通知</span><span class="tag">已允许</span></div><p class="muted">页面或应用保持运行时，才会提醒。</p><button type="button">试一下</button>
+  </div>
+  <div data-scene="daily-cap" data-name="控制每天的节数" class="mini" inert>
+    <h3>每日节数上限</h3><label class="check"><input type="checkbox" checked><span>启用每日节数上限</span></label>
+    <p class="muted">达到上限后，当天不再开新的一节。</p><div class="actions compact"><button type="button">1 节</button><button type="button">2 节</button><button type="button" class="selected">3 节</button><button type="button">4 节</button><button type="button">5 节</button><button type="button">6 节</button></div>
+    <div class="rule"></div><p class="muted">改动会自动保存，用于安排后续课堂。</p>
+  </div>
+  <div data-scene="review-global" data-name="选择全局复习强度" class="mini" inert>
+    <h3>复习强度</h3><div class="actions compact"><button type="button">不复习</button><button type="button" class="selected">低 · 轻量巩固</button><button type="button">高 · 持续巩固</button></div>
+    <label class="check setting-gap"><input type="checkbox"><span>同时修改本次课程</span></label>
+    <p class="muted">默认从下一节生效；只影响跟随全局设置的主题。</p><p class="muted">不复习仍保留新学和当场小题。</p>
+  </div>
+  <div data-scene="review-topic" data-name="为主题单独设置" class="mini" inert>
+    <h3>会议纪要 Skill</h3><label class="field"><span>主题复习强度</span><select aria-label="主题复习强度示例"><option>高 · 持续巩固</option></select></label>
+    <div class="feedback"><p>这个主题单独加强复习。</p><p class="muted">其他主题仍按各自设置学习。</p></div><p class="muted">也可选“跟随全局”；调整从下一节生效。</p>
+  </div>
+  <div data-scene="forms" data-name="选择讲解与题型" class="mini" inert>
+    <h3>形式偏好</h3><table class="small-table"><thead><tr><th>讲解形式</th><th>多用</th><th>不出</th></tr></thead><tbody><tr><td>直接讲解</td><td><input type="checkbox" checked aria-label="多用直接讲解"></td><td><input type="checkbox" aria-label="屏蔽直接讲解"></td></tr><tr><td>类比讲解</td><td><input type="checkbox" checked aria-label="多用类比"></td><td><input type="checkbox" aria-label="屏蔽类比"></td></tr></tbody></table>
+    <p class="muted">高强度复习可调整非核心题型；核心检验不能屏蔽。</p>
+  </div>
+  <div data-scene="tutorial-style" data-name="调整教程表达" class="mini" inert>
+    <div class="bar"><h3>教程引导词</h3><span class="tag">自定义</span></div><p class="muted">调整顺序、详略、案例、语言和排版。</p>
+    <textarea class="tall" readonly aria-label="教程引导词示例">先用一个生活中的例子解释，再讲原理。每次只引入一个新概念，结尾用一道小题检查理解。</textarea><p class="muted setting-gap">示例片段，可按自己的习惯改写。</p>
+  </div>
+  <div data-scene="figure-style" data-name="调整配图表达" class="mini" inert>
+    <div class="bar"><h3>配图引导词</h3><span class="tag">自定义</span></div><p class="muted">调整配图用途、形式和视觉风格。</p>
+    <textarea class="tall" readonly aria-label="配图引导词示例">用流程图说明步骤，用对比图解释容易混淆的概念。标清关键关系，减少装饰性元素。</textarea><p class="muted setting-gap">示例片段，可按学习内容调整。</p>
+  </div>
+  <div data-scene="guidance-save" data-name="保存内容偏好" class="mini" inert>
+    <h3>内容生成偏好</h3><div class="item-row"><span>教程引导词</span><span class="tag">未保存</span></div><div class="item-row"><span>配图引导词</span><span class="tag">未保存</span></div>
+    <button type="button" class="primary">保存引导词</button><p class="muted setting-gap">保存后重新准备尚未开始的课程，可能等待并产生模型费用。</p>
+  </div>
+
+  <div data-scene="export-sheet-topic" data-name="选择要带走的主题" class="mini" inert>
+    <h3>速查表</h3><label class="field"><span>学习主题</span><select aria-label="导出速查表主题"><option>会议纪要 Skill</option></select></label><div class="item-row"><span>已学知识要点</span><span class="tag">2 个知识点</span></div><p class="muted">先打开需要查用的主题资料。</p>
+  </div>
+  <div data-scene="export-sheet-read" data-name="核对已学要点" class="mini" inert>
+    <h3>会议纪要 Skill</h3><div class="feedback"><h4>明确用途</h4><p>用规则约定一项可重复的任务。</p><h4>写清触发条件</h4><p>说明输入材料和要完成的目标。</p></div><p class="muted">导出当前已整理的速查内容。</p>
+  </div>
+  <div data-scene="export-sheet-download" data-name="下载为文档" class="mini" inert>
+    <h3>下载当前速查表</h3><div class="actions"><button type="button">↓ Markdown</button><button type="button">↓ HTML</button></div><div class="rule"></div><p>带走已学知识的精简要点。</p><p class="muted">可离线查阅，或放进自己的笔记工具。</p>
+  </div>
+  <div data-scene="package-pick" data-name="勾选要分享的主题" class="mini" inert>
+    <h3>把主题分享给别人</h3><div class="bar"><span>要分享的主题</span><span class="muted">已选 1 个</span></div><label class="check"><input type="checkbox" checked><span>会议纪要 Skill</span></label><label class="check"><input type="checkbox"><span>日常写作</span></label><div class="rule"></div><button type="button">查看导出内容</button>
+  </div>
+  <div data-scene="package-preview" data-name="预览课程与配图" class="mini" inert>
+    <h3>导出内容预览</h3><div class="feedback"><p>会议纪要 Skill</p><p class="muted">3 个知识点 · 2 份首讲</p></div><p>2 个领域 · 4 张图片</p><p class="muted">缺少的首讲由接收者学到时生成。</p><p class="muted">不包含个人作答、讨论和学习进度。</p>
+  </div>
+  <div data-scene="package-download" data-name="下载学习包" class="mini" inert>
+    <h3>主题学习包</h3><div class="file-name">会议纪要-Skill.weiketang.json</div><button type="button" class="primary">下载学习包</button><div class="rule"></div><p class="muted">文件包含知识结构、已有首讲及配图，可发给对方导入学习。</p>
+  </div>
+  <div data-scene="package-file" data-name="选择收到的文件" class="mini" inert>
+    <h3>导入收到的学习包</h3><label class="field"><span>选择学习包文件</span><button type="button">选择文件</button></label><div class="file-name">会议纪要-Skill.weiketang.json</div><p class="muted">先检查文件中的内容，再加入自己的微课堂。</p>
+  </div>
+  <div data-scene="package-import" data-name="预览并确认导入" class="mini" inert>
+    <h3>确认导入内容</h3><p class="muted">3 个知识点 · 2 份首讲 · 4 张图片</p><label class="field"><span>导入后的主题名称</span><input value="会议纪要 Skill" readonly aria-label="导入主题名称"></label><button type="button" class="primary">导入 1 个主题</button><p class="muted setting-gap">同名主题独立保留，也可在此改名。</p>
+  </div>
+  <div data-scene="package-ready" data-name="按自己的进度学习" class="mini" inert>
+    <div class="verdict">✓ 已导入 1 个主题</div><div class="item-row"><span>会议纪要 Skill</span></div><div class="actions"><button type="button" class="primary">去“今天”开始学习</button><button type="button">查看认知星图</button></div><p class="muted setting-gap">已有首讲可复用；后续内容使用自己的 AI 按需准备。</p>
+  </div>
+  <div data-scene="backup-download" data-name="打包个人学习资料" class="mini" inert>
+    <h3>备份全部学习数据</h3><p>课程、进度、作答、讨论、配图、速查表和学习偏好。</p><button type="button" class="primary">打包并下载备份</button><div class="rule"></div><p class="muted">不包含模型连接设置和 API 密钥。</p>
+  </div>
+  <div data-scene="backup-preview" data-name="核对恢复范围" class="mini" inert>
+    <h3>从备份恢复</h3><div class="file-name">微课堂.weiketang-backup.gz</div><p class="muted">示例：1 个主题 · 3 个知识点</p><div class="feedback"><p>预计新增 8 条记录</p><p>覆盖 2 条已有记录</p></div><p class="muted">当前独有的记录保留。</p>
+  </div>
+  <div data-scene="backup-restore" data-name="确认并恢复记录" class="mini" inert>
+    <h3>确认恢复</h3><p>同一条记录以备份内容为准，新记录会加入。</p><button type="button" class="primary">导入并覆盖相同记录</button><div class="rule"></div><p class="muted">同时恢复学习进度和偏好；同名但不同的主题仍分别保留。</p>
+  </div>
+</template>
+<script>
+  const sections = [
+    { id:'learning-flow', rows:[
+      ['添加学习主题',['goal','attachment','clarify']],
+      ['确认学习内容',['confirm','placement','points']],
+      ['正式学习',['lesson','question','ask']],
+      ['复习＋实践',['review','feedback','rating']]
+    ] },
+    { id:'knowledge-views', rows:[
+      ['认知地图',['map-overview','map-points','map-record']],
+      ['认知星图',['star-overview','star-search','star-detail']],
+      ['速查表',['sheet-topic','sheet-search','sheet-outline']]
+    ] },
+    { id:'personalization', rows:[
+      ['学习节奏',['pace','reminders','daily-cap']],
+      ['复习与形式',['review-global','review-topic','forms']],
+      ['教程与配图',['tutorial-style','figure-style','guidance-save']]
+    ] },
+    { id:'import-export', rows:[
+      ['速查表导出',['export-sheet-topic','export-sheet-read','export-sheet-download']],
+      ['学习包导出',['package-pick','package-preview','package-download']],
+      ['学习包导入',['package-file','package-import','package-ready']],
+      ['备份与恢复',['backup-download','backup-preview','backup-restore']]
+    ] }
+  ];
+  const template = document.getElementById('feature-scenes');
+  function element(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text) node.textContent = text;
+    return node;
+  }
+  for (const section of sections) {
+    const board = document.getElementById(section.id);
+    const table = element('table');
+    const body = element('tbody');
+    section.rows.forEach(([label, scenes], rowIndex) => {
+      const row = element('tr');
+      const heading = element('th');
+      heading.scope = 'row';
+      const name = element('div','stage-name');
+      name.append(element('b','',String(rowIndex + 1).padStart(2,'0')),element('span','',label));
+      heading.append(name);
+      row.append(heading);
+      scenes.forEach((id, index) => {
+        const source = template.content.querySelector('[data-scene="'+id+'"]');
+        const cell = element('td');
+        cell.append(element('div','cell-heading',(rowIndex + 1)+'.'+(index + 1)+' '+source.dataset.name),source.cloneNode(true));
+        row.append(cell);
+      });
+      body.append(row);
+    });
+    table.append(body);
+    board.append(table,element('p','footnote','局部界面示意 · 使用示例主题与数据'));
+  }
+</script>
+</body>
+</html>

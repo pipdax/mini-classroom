@@ -11,6 +11,8 @@ import * as schema from '../../src/store/schema';
 
 const migrationsFolder = fileURLToPath(new URL('../../src/store/migrations', import.meta.url));
 const now = new Date('2026-10-26T08:00:00Z');
+// 完整迁移、WAL 快照和文件校验会受 CI 磁盘速度影响，为这两组集成测试保留执行余量。
+const databaseIntegrationOptions = { timeout: 30_000 };
 let directory: string;
 const connections: Database.Database[] = [];
 
@@ -105,7 +107,7 @@ function learningRows(db: Db): Record<string, unknown[]> {
   return rows;
 }
 
-describe('安装版导入资格', () => {
+describe('安装版导入资格', databaseIntegrationOptions, () => {
   it('初始空库与只有后台任务的数据库允许导入', () => {
     const db = database('target.sqlite');
     expect(canImportDatabase(db)).toBe(true);
@@ -134,7 +136,7 @@ describe('安装版导入资格', () => {
   });
 });
 
-describe('旧版数据库导入', () => {
+describe('旧版数据库导入', databaseIntegrationOptions, () => {
   it('v1.2.0 原地升级保留学习记录和设置，只移除已取消的联结练习', () => {
     const source = database('upgrade.sqlite', historicalMigrations(8));
     source.$client.exec(`

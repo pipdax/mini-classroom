@@ -48,8 +48,8 @@ export function createPreferences({ db, env = process.env }: PreferencesDeps) {
           mobile: FORM_INFO[f].mobile,
           core: CORE_FORMS.includes(f),
           stages: Object.entries(STAGE_QUESTION_FORMS)
-            .filter(([, s]) => s.forms.includes(f))
-            .map(([stage, s]) => ({ stage: STAGE_LABELS[stage as keyof typeof STAGE_LABELS], core: s.core === f })),
+            .filter(([, forms]) => forms.includes(f))
+            .map(([stage]) => ({ stage: STAGE_LABELS[stage as keyof typeof STAGE_LABELS], core: CORE_FORMS.includes(f) })),
         })),
       },
     };

@@ -20,10 +20,10 @@ export const UserSettingsSchema = z.object({
   dailySessionCap: z.number().int().min(1).max(20).nullable(),
   /** 主题回访间隔（天） */
   revisitIntervalDays: z.number().int().min(1).max(90),
-  /** 屏蔽的形式：核心检验形式不能屏蔽 */
+  /** 屏蔽的形式：选择题始终保留，其余检验形式均可关闭。 */
   blockedForms: z
     .array(z.enum([...EXPLAIN_FORMS, ...QUESTION_FORMS]))
-    .refine((forms) => forms.every((f) => !(CORE_FORMS as readonly string[]).includes(f)), '核心检验形式不能屏蔽'),
+    .refine((forms) => forms.every((f) => !(CORE_FORMS as readonly string[]).includes(f)), '选择题是核心检验形式，不能关闭'),
   /** 调高偏好的讲解形式 */
   boostedExplainForms: z.array(z.enum(EXPLAIN_FORMS)),
   /** null 表示采用默认教程引导词。 */

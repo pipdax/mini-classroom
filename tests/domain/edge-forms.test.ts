@@ -30,7 +30,7 @@ describe('认知边缘', () => {
 });
 
 describe('形式轮换', () => {
-  const recall = STAGE_QUESTION_FORMS.recall.forms;
+  const recall = STAGE_QUESTION_FORMS.recall;
 
   it('没有上次记录时取第一种', () => {
     expect(nextForm(recall, null)).toBe('mcq');
@@ -53,19 +53,28 @@ describe('形式轮换', () => {
 });
 
 describe('形式偏好', () => {
-  it('各掌握阶段有自己的形式池：应用阶段是补全、修正、找错', () => {
-    expect(questionFormsFor('apply', { blocked: [], boosted: [] })).toEqual(['fix', 'complete', 'pick_line']);
+  it('应用阶段保留实作题，也可用选择题检验情境判断', () => {
+    expect(questionFormsFor('apply', { blocked: [], boosted: [] })).toEqual(['fix', 'complete', 'pick_line', 'mcq']);
   });
 
   it('屏蔽的形式不再出现，但核心检验形式屏蔽不掉', () => {
     const prefs = { blocked: ['pick_line', 'fix', 'complete'], boosted: [] };
-    expect(questionFormsFor('apply', prefs)).toEqual(['fix']);
+    expect(questionFormsFor('apply', prefs)).toEqual(['mcq']);
     expect(questionFormsFor('recall', prefs)).toEqual(['mcq', 'short_answer']);
-    expect(CORE_FORMS).toContain('fix');
+    expect(CORE_FORMS).toEqual(['mcq']);
   });
 
-  it('手机上只出适合手机的形式：应用阶段只剩点选错误行', () => {
-    expect(questionFormsFor('apply', { blocked: [], boosted: [] }, true)).toEqual(['pick_line']);
+  it.each(['understand', 'recall', 'apply', 'retain'] as const)('%s 阶段允许关闭所有非选择题，电脑和手机均可继续检验', stage => {
+    const prefs = { blocked: ['short_answer', 'fix', 'complete', 'pick_line'], boosted: [] };
+    for (const mobile of [false, true]) {
+      expect(questionFormsFor(stage, prefs, mobile)).toEqual(['mcq']);
+      expect(pickForm(questionFormsFor(stage, prefs, mobile), 'mcq')).toBe('mcq');
+      expect(questionFormsFor(stage, { ...prefs, blocked: [...prefs.blocked, 'mcq'] }, mobile)).toEqual(['mcq']);
+    }
+  });
+
+  it('手机上只出适合手机的形式：应用阶段使用点选错误行和选择题', () => {
+    expect(questionFormsFor('apply', { blocked: [], boosted: [] }, true)).toEqual(['pick_line', 'mcq']);
   });
 
   it('手机上可用的形式都被屏蔽时，退回适合手机的选择题', () => {

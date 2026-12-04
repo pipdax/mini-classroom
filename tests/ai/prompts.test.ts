@@ -107,6 +107,16 @@ describe('提示词', () => {
     expect(requests[0]!.prompt).toContain('修正');
   });
 
+  it('应用阶段的选择题检验情境判断，保持阶段不预设学习者已经熟练实作', async () => {
+    const { model, requests } = recorder();
+    await generateReview(model, { ...ctx, stage: 'apply' }, 'mcq');
+    await generateReview(model, { ...ctx, stage: 'retain' }, 'mcq');
+    expect(requests[0]!.prompt).toContain('情境');
+    expect(requests[0]!.prompt).toContain('判断');
+    expect(requests[0]!.prompt).toContain('类似真实工作的任务');
+    expect(requests[1]!.prompt).not.toContain('已能熟练应用');
+  });
+
   it('批改补全、修正题时，把模板或有问题的版本交给模型对照', async () => {
     const { model, requests } = recorder();
     const complete = { type: 'complete' as const, prompt: '补全', language: 'ts', template: 'let x: ____', referenceAnswer: 'unknown', keyPoints: ['unknown'] };

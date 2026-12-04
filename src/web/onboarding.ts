@@ -72,7 +72,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
   {
     route: { name: 'personalization', tab: 'learning' }, target: 'form-preferences',
     title: '选择更顺手的内容形式',
-    description: '喜欢的讲解形式可设为「多用」，不想要的可选「不出」。核心检验形式不能屏蔽；其他检验形式偏好用于高复习强度的主题。',
+    description: '喜欢的讲解形式可设为「多用」，不想要的可选「不出」。选择题始终保留，简答和修正等其他检验形式都可关闭；高复习强度的主题会搭配已开启的形式。',
   },
   {
     route: { name: 'home' }, target: 'help',

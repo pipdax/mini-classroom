@@ -123,12 +123,14 @@ describe('设置与今天的安排', () => {
     const { call } = createHarness();
     const { settings, forms } = (await call('GET', '/api/settings')).body;
     expect(settings).toMatchObject({ sessionMinutes: 10, maxNewPerSession: 2, dailySessionCap: null });
-    expect(forms.question.find((f: any) => f.id === 'fix')).toMatchObject({ core: true, mobile: false });
+    expect(forms.question.filter((f: any) => f.core).map((f: any) => f.id)).toEqual(['mcq']);
+    expect(forms.question.find((f: any) => f.id === 'fix')).toMatchObject({ core: false, mobile: false });
   });
 
   it('核心检验形式不能屏蔽；非法值拒绝', async () => {
     const { call } = createHarness();
-    expect((await call('PUT', '/api/settings', { blockedForms: ['fix'] })).status).toBe(400);
+    expect((await call('PUT', '/api/settings', { blockedForms: ['mcq'] })).status).toBe(400);
+    expect((await call('PUT', '/api/settings', { blockedForms: ['short_answer', 'fix', 'pick_line', 'complete'] })).status).toBe(200);
     expect((await call('PUT', '/api/settings', { reminderTimes: ['25:00'] })).status).toBe(400);
     expect((await call('PUT', '/api/settings', { blockedForms: ['complete'], sessionMinutes: 15 })).body).toMatchObject({
       blockedForms: ['complete'],

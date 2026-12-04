@@ -192,6 +192,41 @@ describe('主题学习包导出与导入', () => {
     expect(session.items[0]).toMatchObject({ explanation: '收到的对比首讲', question: { type: 'short_answer' } });
   });
 
+  it.each(['high', 'low', 'none'] as const)('复习力度为 %s 时，明确关闭的导入题型换成选择题，讲解、配图和原记录保留', async intensity => {
+    const author = createHarness();
+    const topicId = await author.startTopic();
+    const pack = await exportTopics(author, [topicId]);
+    const lesson = pack.lessons[0]!;
+    pack.points = pack.points.filter(point => point.id === lesson.pointId);
+    pack.relations = [];
+    pack.lessons = [{
+      ...lesson, questionForm: 'short_answer',
+      content: { explanation: '收到的原讲解\n\n![示意图](illustration:original-image)', check: SHORT },
+      images: [{ id: 'original-image', dataUrl: `data:image/png;base64,${Buffer.from(FAKE_PNG).toString('base64')}` }],
+    }];
+    const receiver = createHarness();
+    expect((await receiver.call('PUT', '/api/settings', { reviewIntensity: intensity, blockedForms: ['short_answer'] })).status).toBe(200);
+    const imported = await receiver.call('POST', '/api/topic-packages/import', { package: pack });
+    expect(imported.status).toBe(201);
+    const original = receiver.db.select().from(items).get()!;
+    await receiver.worker.runUntilIdle();
+    const session = (await receiver.call('POST', '/api/sessions/next')).body.session;
+    expect(session.items).toHaveLength(1);
+    const replacement = session.items[0];
+    expect(replacement.id).not.toBe(original.id);
+    expect(replacement.explanation).toBe((original.content as LessonContent).explanation);
+    expect(replacement.question.type).toBe('mcq');
+    expect(receiver.db.select().from(items).where(eq(items.id, original.id)).get()?.content).toEqual(original.content);
+    expect(receiver.calls).toEqual(['review']);
+    const image = receiver.db.select().from(illustrations).get()!;
+    expect(image.itemId).toBe(replacement.id);
+    expect(image.image).toEqual(Buffer.from(FAKE_PNG));
+    const shared = await exportTopics(receiver, [imported.body.topics[0].id]);
+    expect(shared.lessons[0]!.content.explanation).toBe(replacement.explanation);
+    expect(shared.lessons[0]!.questionForm).toBe('mcq');
+    expect(shared.lessons[0]!.images[0]!.dataUrl).toBe(pack.lessons[0]!.images[0]!.dataUrl);
+  });
+
   it('提前结束未作答课程后，收到的首讲仍可继续学习而不重新生成', async () => {
     const author = createHarness();
     const sourceId = await author.startTopic();
@@ -212,6 +247,35 @@ describe('主题学习包导出与导入', () => {
     const next = (await receiver.call('POST', '/api/sessions/next', {})).body.session;
     expect(next.id).not.toBe(first.id);
     expect(next.items[0].explanation).toBe('稍后继续学习的原首讲');
+  });
+
+  it('导入小题替换失败时保留原课程，恢复生成后可重试，不能偷偷沿用已关闭题型', async () => {
+    const author = createHarness();
+    const topicId = await author.startTopic();
+    const pack = await exportTopics(author, [topicId]);
+    const lesson = pack.lessons[0]!;
+    pack.points = pack.points.filter(point => point.id === lesson.pointId);
+    pack.relations = [];
+    pack.lessons = [{ ...lesson, questionForm: 'short_answer', content: { explanation: '收到的原讲解', check: SHORT } }];
+    const options = { invalid: ['review'] };
+    const receiver = createHarness(options);
+    expect((await receiver.call('PUT', '/api/settings', { blockedForms: ['short_answer'] })).status).toBe(200);
+    expect((await receiver.call('POST', '/api/topic-packages/import', { package: pack })).status).toBe(201);
+    const before = receiver.db.select().from(items).all();
+    const states = receiver.db.select().from(memoryStates).all();
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      await receiver.worker.runUntilIdle();
+    } finally {
+      warning.mockRestore();
+    }
+    expect(receiver.db.select().from(items).all()).toEqual(before);
+    expect(receiver.db.select().from(memoryStates).all()).toEqual(states);
+    expect((await receiver.call('POST', '/api/sessions/next')).body.session).toBeNull();
+    options.invalid = [];
+    const session = (await receiver.call('POST', '/api/sessions/next', { fresh: true })).body.session;
+    expect(session.items).toHaveLength(1);
+    expect(session.items[0]).toMatchObject({ explanation: '收到的原讲解', question: { type: 'mcq' } });
   });
 
   it('课程配图随包携带并重写引用，导入后的图片不依赖作者服务或个人绘图提示词', async () => {

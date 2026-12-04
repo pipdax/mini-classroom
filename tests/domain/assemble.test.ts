@@ -71,6 +71,19 @@ describe('低档课堂安排', () => {
 });
 
 describe('组装规则', () => {
+  it('关闭的题型不进入新课程，包括提前备好的讲解、导入首讲和复习题', () => {
+    const points = [point('new', 1), point('imported', 2), point('review', 3)];
+    const states = new Map([['review', recall(1)]]);
+    const pool = [
+      { ...lesson('new'), questionForm: 'short_answer' },
+      { ...lesson('imported'), imported: true, questionForm: 'short_answer' },
+      review('review', 'fix'),
+      review('review', 'mcq'),
+    ];
+    const prefs = { blocked: ['short_answer', 'fix'], boosted: [] };
+    expect(ids(assemble({ ...base, points, states, pool, prefs }).items)).toEqual(['r-review-mcq']);
+  });
+
   it('到期复习按遗忘风险排序，最容易忘的在前；未到期的不排', () => {
     const points = [point('a', 1), point('b', 2), point('c', 3)];
     const states = new Map([

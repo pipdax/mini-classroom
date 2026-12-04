@@ -283,7 +283,7 @@ function Forms({ settings, forms, save }: SectionProps & { forms: SettingsView['
   return (
     <Section
       title="形式偏好"
-      description="讲解偏好适用于所有主题。低档和不复习的当场小题使用选择题，其他检验形式偏好仅用于高档主题。核心检验形式不能屏蔽。"
+      description="讲解偏好适用于所有主题。选择题始终保留，其他检验形式均可选择不出。低档和不复习使用选择题，高档搭配已开启的形式。改动从下一节生效；重新生成和导入课程也遵守题型设置。"
     >
       <div className="settings-field-grid">
         <div className="field">

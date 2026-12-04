@@ -114,11 +114,18 @@ describe('候选池补充规划', () => {
 });
 
 describe('候选池补充规划：四阶段、形式偏好与手机', () => {
-  it('应用阶段即将到期：备一项修正题，另备一项适合手机的点选错误行', () => {
-    const states = new Map([['a', { ...recallDueIn(1, 'pick_line'), stage: 'apply' as const }]]);
+  it('应用阶段上次做过选择题：备一项修正题，另备适合手机的点选错误行', () => {
+    const states = new Map([['a', { ...recallDueIn(1, 'mcq'), stage: 'apply' as const }]]);
     expect(planPool({ ...base, points: [point('a', 1)], states, pool: [] })).toEqual([
       { kind: 'review', knowledgePointId: 'a', questionForm: 'fix' },
       { kind: 'review', knowledgePointId: 'a', questionForm: 'pick_line' },
+    ]);
+  });
+
+  it('应用阶段轮换到选择题时，一道题即可同时满足电脑与手机，无须再备手机题', () => {
+    const states = new Map([['a', { ...recallDueIn(1, 'pick_line'), stage: 'apply' as const }]]);
+    expect(planPool({ ...base, points: [point('a', 1)], states, pool: [] })).toEqual([
+      { kind: 'review', knowledgePointId: 'a', questionForm: 'mcq' },
     ]);
   });
 
@@ -143,6 +150,33 @@ describe('候选池补充规划：四阶段、形式偏好与手机', () => {
       { kind: 'lesson', knowledgePointId: 'a', explainForm: 'explain_diagram', questionForm: 'mcq' },
       { kind: 'lesson', knowledgePointId: 'b', explainForm: 'explain_diagram', questionForm: 'mcq' },
     ]);
+  });
+
+  it.each(['recall', 'apply', 'retain'] as const)('高档 %s 阶段只剩选择题时，复用已备题而不为轮换重复生成', stage => {
+    const prefs = { blocked: ['short_answer', 'fix', 'complete', 'pick_line'], boosted: [] };
+    const states = new Map([['a', { ...recallDueIn(1), stage }]]);
+    expect(planPool({ ...base, points: [point('a', 1)], states, pool: [item('a', 'review', 'mcq')], prefs })).toEqual([]);
+  });
+
+  it('已备题被关闭后，为新学、复习、抽查和对比讲解补上可用题目', () => {
+    const prefs = { blocked: ['short_answer', 'fix', 'complete', 'pick_line'], boosted: [] };
+    const points = ['new', 'review', 'inferred', 'contrast'].map((id, position) => point(id, position));
+    const states = new Map<string, MemoryState>([
+      ['review', { ...recallDueIn(1), stage: 'apply' }],
+      ['inferred', { ...UNLEARNED, stage: 'inferred' }],
+      ['contrast', { ...recallDueIn(1), pendingContrast: true }],
+    ]);
+    const pool = [
+      { ...item('new', 'lesson', 'explain_direct', 'short_answer'), imported: true },
+      item('review', 'review', 'fix'),
+      item('inferred', 'review', 'short_answer'),
+      item('contrast', 'lesson', 'explain_contrast', 'short_answer'),
+    ];
+    const needs = planPool({ ...base, points, states, pool, prefs });
+    expect(needs).toHaveLength(4);
+    expect(new Set(needs.map(need => need.knowledgePointId))).toEqual(new Set(points.map(p => p.id)));
+    expect(needs.every(need => need.questionForm === 'mcq')).toBe(true);
+    expect(needs.find(need => need.knowledgePointId === 'contrast')).toMatchObject({ kind: 'lesson', explainForm: 'explain_contrast' });
   });
 
   it('每个能新学的主题各备一份新知识点', () => {

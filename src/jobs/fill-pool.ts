@@ -1,13 +1,16 @@
 import { eq } from 'drizzle-orm';
 import { AiOutputError, type StructuredModel } from '../ai/gateway';
+import { generateReview } from '../ai/generators';
+import { isQuestionFormEnabled } from '../domain/forms';
 import { UNLEARNED } from '../domain/memory';
 import { planPool } from '../domain/plan-pool';
 import type { Settings } from '../settings';
 import type { ReviewIntensity } from '../domain/review';
+import type { LessonContent } from '../shared/content';
 import { sameContentGuidance } from '../shared/content-guidance';
 import type { Db } from '../store/db';
-import { loadExistingKnowledge, loadPoints, loadPool, loadStates } from '../store/repo';
-import { memoryStates, topics } from '../store/schema';
+import { insertItem, loadExistingKnowledge, loadPoints, loadPool, loadStates, replaceFirstLesson } from '../store/repo';
+import { illustrations as illustrationTable, items, memoryStates, topics } from '../store/schema';
 import { settleWithLimit } from './concurrency';
 import { contextOf, generateItem, saveGeneratedItem } from './generate-item';
 
@@ -32,17 +35,19 @@ export interface FillPoolDeps {
  */
 export async function fillPool({ db, model, settings, clock, illustrations }: FillPoolDeps, now: Date): Promise<{ generated: number; retryable: unknown }> {
   const generationSettings = settings();
-  const settingsCurrent = (topicIntensity: ReviewIntensity | null | undefined) => {
+  const settingsCurrent = (topicIntensity: ReviewIntensity | null | undefined, questionForm: string) => {
     const current = settings();
     return (topicIntensity ?? generationSettings.reviewIntensity) === (topicIntensity ?? current.reviewIntensity)
-      && sameContentGuidance(generationSettings.contentGuidance, current.contentGuidance);
+      && sameContentGuidance(generationSettings.contentGuidance, current.contentGuidance)
+      && isQuestionFormEnabled(questionForm, current.formPrefs);
   };
   const points = loadPoints(db);
   const states = loadStates(db);
+  const pool = loadPool(db);
   const needs = planPool({
     points,
     states,
-    pool: loadPool(db),
+    pool,
     now,
     horizonMs: POOL_HORIZON_MS,
     newCount: SESSIONS_AHEAD * generationSettings.maxNewPerSession,
@@ -59,10 +64,40 @@ export async function fillPool({ db, model, settings, clock, illustrations }: Fi
         const topic = db.select({ reviewIntensity: topics.reviewIntensity }).from(topics).where(eq(topics.id, point.topicId)).get();
         return state !== undefined && !state.excluded && topic !== undefined && topic.reviewIntensity === point.reviewIntensity;
       };
-      if (!canLearn() || !settingsCurrent(point.reviewIntensity)) return;
+      if (!canLearn() || !settingsCurrent(point.reviewIntensity, need.questionForm)) return;
       const ctx = contextOf(byId.get(need.knowledgePointId)!, byId, { state: states.get(need.knowledgePointId) ?? UNLEARNED, existingKnowledge: known });
+
+      // 导入首讲的题型被关闭时，只换配套小题，保留讲解、插画和原始内容记录。
+      const imported = need.kind === 'lesson' && states.get(point.id)?.stage === 'unlearned'
+        ? pool.find(item => item.knowledgePointId === point.id && item.kind === 'lesson' && item.imported
+          && !isQuestionFormEnabled(item.questionForm, generationSettings.formPrefs))
+        : undefined;
+      if (imported) {
+        const original = db.select().from(items).where(eq(items.id, imported.id)).get();
+        if (!original || original.status !== 'pooled') return;
+        const lesson = original.content as LessonContent;
+        const result = await generateReview(model, {
+          ...ctx, guidance: `请围绕这份已有讲解编写配套小题，检验是否理解，换一个示例或场景：\n${lesson.explanation}`,
+        }, need.questionForm, { contentGuidance: generationSettings.contentGuidance });
+        if (!canLearn() || !settingsCurrent(point.reviewIntensity, need.questionForm)) return;
+        return db.transaction(tx => {
+          const currentItem = tx.select().from(items).where(eq(items.id, original.id)).get();
+          const currentState = tx.select().from(memoryStates).where(eq(memoryStates.knowledgePointId, point.id)).get();
+          if (currentItem?.status !== 'pooled' || currentState?.stage !== 'unlearned') return;
+          const id = insertItem(tx, {
+            knowledgePointId: point.id, kind: 'lesson', form: original.form,
+            questionForm: need.questionForm, content: { ...lesson, check: result.question },
+            estSeconds: original.estSeconds, imported: true,
+          }, clock());
+          tx.update(illustrationTable).set({ itemId: id }).where(eq(illustrationTable.itemId, original.id)).run();
+          replaceFirstLesson(tx, original.id, id);
+          tx.update(items).set({ status: 'void' }).where(eq(items.id, original.id)).run();
+          return true;
+        });
+      }
+
       const generated = await generateItem(model, ctx, need, { illustrations, contentGuidance: generationSettings.contentGuidance });
-      if (!canLearn() || !settingsCurrent(point.reviewIntensity)) return;
+      if (!canLearn() || !settingsCurrent(point.reviewIntensity, need.questionForm)) return;
       saveGeneratedItem(db, generated, clock());
       return true;
     }),

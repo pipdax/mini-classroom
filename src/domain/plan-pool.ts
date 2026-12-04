@@ -8,6 +8,7 @@ import {
   type QuestionForm,
   explainFormsFor,
   isMobileForm,
+  isQuestionFormEnabled,
   pickForm,
   questionFormsFor,
 } from './forms';
@@ -52,9 +53,11 @@ export function planPool(input: PlanPoolInput): PoolNeed[] {
   const itemsOf = (id: string, kind: PoolItem['kind']) => pool.filter((i) => i.knowledgePointId === id && i.kind === kind && (
     (i.imported && kind === 'lesson' && stateOf(id).stage === 'unlearned')
     || intensityOf(id) === 'high' || i.questionForm === 'mcq'
-  ));
-  const hasOther = (id: string, kind: PoolItem['kind'], avoidForm: string | null) =>
-    itemsOf(id, kind).some((i) => ((kind === 'review' && intensityOf(id) === 'low') || i.form !== avoidForm) && i.form !== CONTRAST_FORM);
+  ) && isQuestionFormEnabled(i.questionForm, prefs));
+  const hasOther = (id: string, kind: PoolItem['kind'], avoidForm: string | null) => {
+    const onlyOneQuestionForm = kind === 'review' && questionFormsFor(checkStageOf(stateOf(id).stage), prefs, false, intensityOf(id)).length === 1;
+    return itemsOf(id, kind).some((i) => (onlyOneQuestionForm || i.form !== avoidForm) && i.form !== CONTRAST_FORM);
+  };
   const hasContrast = (id: string) => itemsOf(id, 'lesson').some((i) => i.form === CONTRAST_FORM);
   const byPosition = points.filter((p) => !p.excluded).sort((a, b) => a.position - b.position);
   const excludedIds = new Set(points.filter((p) => p.excluded).map((p) => p.id));

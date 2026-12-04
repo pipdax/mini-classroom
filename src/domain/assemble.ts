@@ -1,5 +1,5 @@
 import { type GraphPoint, cognitiveEdge, prerequisitesSatisfied } from './edge';
-import { CONTRAST_FORM, isMobileForm } from './forms';
+import { CONTRAST_FORM, type FormPrefs, NO_PREFS, isMobileForm, isQuestionFormEnabled } from './forms';
 import { type MemoryState, UNLEARNED, isDue, retrievability } from './memory';
 import type { ReviewIntensity } from './review';
 
@@ -13,12 +13,13 @@ export interface PoolItem {
   /** 题目形式：lesson 是当场小题的形式，review 与 form 相同 */
   questionForm: string;
   estSeconds: number;
-  /** 导入的首讲保留原题目，直接供接收者首次学习。 */
+  /** 导入首讲可直接供首次学习；题型被关闭时，先保留讲解并换好小题。 */
   imported?: boolean;
 }
 
 export interface AssembleInput {
   reviewIntensity?: ReviewIntensity;
+  prefs?: FormPrefs;
   points: GraphPoint[];
   states: Map<string, MemoryState>;
   pool: PoolItem[];
@@ -55,7 +56,7 @@ const DEFAULT_REVIEW_SECONDS = 60;
  * 5. 几类内容穿插排列；同一知识点优先选与上次不同的形式；手机上只选适合手机的形式。
  */
 export function assemble(input: AssembleInput): AssembleResult {
-  const { points, states, pool, now, budgetSeconds, maxNewPerSession, newTopicId, mobile = false, timeFactor = 1, reviewIntensity = 'high' } = input;
+  const { points, states, pool, now, budgetSeconds, maxNewPerSession, newTopicId, mobile = false, timeFactor = 1, reviewIntensity = 'high', prefs = NO_PREFS } = input;
   const stateOf = (id: string) => states.get(id) ?? UNLEARNED;
   const included = points.filter((p) => !p.excluded);
   const excludedIds = new Set(points.filter((p) => p.excluded).map((p) => p.id));
@@ -64,7 +65,7 @@ export function assemble(input: AssembleInput): AssembleResult {
   const usable = pool.filter((item) => (
     (item.imported && item.kind === 'lesson' && stateOf(item.knowledgePointId).stage === 'unlearned')
     || intensities.get(item.knowledgePointId) === 'high' || item.questionForm === 'mcq'
-  ) && (!mobile || isMobileForm(item.questionForm)));
+  ) && isQuestionFormEnabled(item.questionForm, prefs) && (!mobile || isMobileForm(item.questionForm)));
   const seconds = (item: PoolItem) => item.estSeconds * timeFactor;
   const pick = (pointId: string, kind: PoolItem['kind'], lastForm: string | null) =>
     pickItem(usable, pointId, kind, lastForm, mobile);

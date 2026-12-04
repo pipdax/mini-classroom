@@ -5,7 +5,7 @@ import { generateReview, gradeOpenAnswer, judgeAppeal } from '../ai/generators';
 import { type PoolItem, assemble } from '../domain/assemble';
 import { timeFactor } from '../domain/calibration';
 import { cognitiveEdge, prerequisitesSatisfied } from '../domain/edge';
-import { CONTRAST_FORM, type ExplainForm, type QuestionForm, isMobileForm, pickForm, questionFormsFor } from '../domain/forms';
+import { CONTRAST_FORM, type ExplainForm, type FormPrefs, type QuestionForm, isMobileForm, isQuestionFormEnabled, pickForm, questionFormsFor } from '../domain/forms';
 import { gradeMcq, gradePickLine, misconceptionOf } from '../domain/grading';
 import {
   DECOMPOSE_FAIL_STREAK,
@@ -172,8 +172,12 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
       if (opened) return { ...empty, session: viewSession(opened.id), resumed: true };
     }
 
-    if (currentSettings().reviewIntensity !== settings.reviewIntensity) {
+    const latestSettings = currentSettings();
+    if (latestSettings.reviewIntensity !== settings.reviewIntensity) {
       throw new LearningError('复习强度已更改，请重新开始下一节。', 409);
+    }
+    if (picked.some(item => !isQuestionFormEnabled(item.questionForm, latestSettings.formPrefs))) {
+      throw new LearningError('检验形式已更改，请重新开始下一节。', 409);
     }
     // 生成期间可能在地图里改了学习选择，按此刻的状态创建课堂
     points = loadPoints(db);
@@ -364,7 +368,7 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
     });
   }
 
-  /** 重新生成本节尚未作答的一项；新内容准备成功后才替换，保留知识点、形式和顺序。 */
+  /** 重新生成本节尚未作答的一项；保留知识点和顺序，已关闭的题型改用选择题。 */
   async function regenerateSessionItem(sessionId: string, itemId: string, now: Date) {
     function requireUnansweredItem() {
       const item = requireSessionItem(sessionId, itemId);
@@ -390,7 +394,7 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
       });
       let generated;
       try {
-        generated = await generateItem(model, context, needOf(item), {
+        generated = await generateItem(model, context, needOf(item, generationSettings.formPrefs), {
           illustrations: illustrationsOn(), contentGuidance: generationSettings.contentGuidance,
         });
       } catch {
@@ -401,9 +405,11 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
         // 等待模型期间可能已作答、结束课堂、改变学习状态或调整本节复习强度。
         requireUnansweredItem();
         const currentSession = tx.select().from(sessions).where(eq(sessions.id, sessionId)).get()!;
+        const latestSettings = currentSettings();
         if (currentSession.reviewIntensity !== session.reviewIntensity
           || JSON.stringify(loadStates(tx).get(item.knowledgePointId)) !== JSON.stringify(state)
-          || !sameContentGuidance(generationSettings.contentGuidance, currentSettings().contentGuidance)) {
+          || !isQuestionFormEnabled(generated.questionForm, latestSettings.formPrefs)
+          || !sameContentGuidance(generationSettings.contentGuidance, latestSettings.contentGuidance)) {
           throw new LearningError('课程或学习要求已发生变化，请刷新后重新生成。', 409);
         }
         const id = saveGeneratedItem(tx, generated, now);
@@ -601,7 +607,7 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
 
   /** 按组装规则从候选池挑出一节（不写入数据库） */
   function pickFromPool(now: Date, points: PointInfo[], states: Map<string, MemoryState>, mobile: boolean, settings: Settings) {
-    const pool = loadPool(db);
+    const pool = loadPool(db).filter(item => isQuestionFormEnabled(item.questionForm, settings.formPrefs));
     const factor = currentTimeFactor();
     const result = assemble({
       points,
@@ -614,6 +620,7 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
       mobile,
       timeFactor: factor,
       reviewIntensity: settings.reviewIntensity,
+      prefs: settings.formPrefs,
     });
     return { ...result, timeFactor: factor };
   }
@@ -663,14 +670,18 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
         generateItem(
           model,
           contextOf(byId.get(item.knowledgePointId)!, byId, { guidance, state: states.get(item.knowledgePointId), existingKnowledge: known }),
-          needOf(item),
+          needOf(item, generationSettings.formPrefs),
           { illustrations: illustrationsOn(), contentGuidance: generationSettings.contentGuidance },
         ),
       ),
       generationSettings.generationConcurrency,
     );
-    if (!sameContentGuidance(generationSettings.contentGuidance, currentSettings().contentGuidance)) {
+    const latestSettings = currentSettings();
+    if (!sameContentGuidance(generationSettings.contentGuidance, latestSettings.contentGuidance)) {
       throw new LearningError('生成期间引导词已更新，请重新开始，新内容将按最新要求准备。', 409);
+    }
+    if (picked.some(item => !isQuestionFormEnabled(item.questionForm, latestSettings.formPrefs))) {
+      throw new LearningError('生成期间检验形式已更新，请重新开始，新题将按最新设置准备。', 409);
     }
     const currentPointIds = new Set(loadPoints(db).map((point) => point.id));
     let applied = 0;
@@ -848,9 +859,10 @@ function purposeOf(item: PoolItem, state: MemoryState): ItemPurpose {
 }
 
 /** 候选池中一项内容的形式，换算成重新生成时需要的形式 */
-function needOf(item: PoolItem): PoolNeed {
+function needOf(item: PoolItem, prefs: FormPrefs): PoolNeed {
   // 形式都是本系统生成内容时写入的，取值必在 EXPLAIN_FORMS / QUESTION_FORMS 中
+  const questionForm = isQuestionFormEnabled(item.questionForm, prefs) ? item.questionForm as QuestionForm : 'mcq';
   return item.kind === 'lesson'
-    ? { kind: 'lesson', knowledgePointId: item.knowledgePointId, explainForm: item.form as ExplainForm, questionForm: item.questionForm as QuestionForm }
-    : { kind: 'review', knowledgePointId: item.knowledgePointId, questionForm: item.form as QuestionForm };
+    ? { kind: 'lesson', knowledgePointId: item.knowledgePointId, explainForm: item.form as ExplainForm, questionForm }
+    : { kind: 'review', knowledgePointId: item.knowledgePointId, questionForm };
 }

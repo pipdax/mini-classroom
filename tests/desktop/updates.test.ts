@@ -1,8 +1,9 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { MessageBoxOptions } from 'electron';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createUpdateChecker, findAvailableUpdate } from '../../src/desktop/updates';
+import { createUpdateChecker, findAvailableUpdate, type AvailableUpdate } from '../../src/desktop/updates';
 
 const target = { currentVersion: '1.3.0', platform: 'darwin' as const, arch: 'arm64' };
 const day = 24 * 60 * 60 * 1000;
@@ -26,6 +27,14 @@ function release(version = '1.4.0', suffix = 'mac-arm64.dmg') {
   };
 }
 
+/** 模拟用户确认更新，并让进度弹窗等待下载完成或取消。 */
+async function confirmUpdate(options: MessageBoxOptions): Promise<number> {
+  if (options.title === '正在下载更新') {
+    return new Promise((resolve) => options.signal!.addEventListener('abort', () => resolve(0), { once: true }));
+  }
+  return 0;
+}
+
 function client(overrides: Partial<Parameters<typeof createUpdateChecker>[0]> = {}) {
   const options = {
     ...target,
@@ -34,6 +43,9 @@ function client(overrides: Partial<Parameters<typeof createUpdateChecker>[0]> = 
     isAvailable: vi.fn(() => true),
     showMessage: vi.fn(async () => 1),
     openExternal: vi.fn(async () => {}),
+    downloadInstaller: vi.fn(async () => join(directory, 'update.dmg')),
+    openInstaller: vi.fn(async () => {}),
+    onDownloadProgress: vi.fn(),
     reportError: vi.fn(),
     ...overrides,
   };
@@ -48,6 +60,11 @@ describe('选择可安装的新版本', () => {
       version: '1.10.0', prerelease: true,
       url: 'https://github.com/pipdax/mini-classroom/releases/tag/v1.10.0',
       releaseNotes: '',
+      installer: {
+        name: 'mini-classroom-1.10.0-mac-arm64.dmg', size: 1024, sha256: undefined,
+        url: 'https://github.com/pipdax/mini-classroom/releases/download/v1.10.0/mini-classroom-1.10.0-mac-arm64.dmg',
+      },
+      checksums: undefined,
     });
     expect(request.mock.calls[0]).toEqual([
       'https://api.github.com/repos/pipdax/mini-classroom/releases?per_page=100&page=1',
@@ -94,6 +111,30 @@ describe('选择可安装的新版本', () => {
 
   it('没有支持的架构时不推荐不兼容的安装包', async () => {
     await expect(findAvailableUpdate({ ...target, platform: 'linux', arch: 'arm64' }, async () => Response.json([release('1.4.0', 'linux-amd64.deb')]))).resolves.toBeUndefined();
+  });
+
+  it('按安装格式选择下载文件，附件 URL 只能来自本仓库的同一版本', async () => {
+    const request = async () => Response.json([{
+      ...release(), assets: [
+        { name: 'mini-classroom-1.4.0-mac-arm64.zip', size: 10, state: 'uploaded' },
+        { name: 'mini-classroom-1.4.0-mac-arm64.dmg', size: 20, state: 'uploaded', digest: `sha256:${'a'.repeat(64)}`, browser_download_url: 'https://untrusted.example/program' },
+        { name: 'SHA256SUMS.txt', size: 100, state: 'uploaded' },
+      ],
+    }]);
+    await expect(findAvailableUpdate(target, request)).resolves.toMatchObject({
+      installer: { name: 'mini-classroom-1.4.0-mac-arm64.dmg', size: 20, sha256: 'a'.repeat(64), url: 'https://github.com/pipdax/mini-classroom/releases/download/v1.4.0/mini-classroom-1.4.0-mac-arm64.dmg' },
+      checksums: { name: 'SHA256SUMS.txt', url: 'https://github.com/pipdax/mini-classroom/releases/download/v1.4.0/SHA256SUMS.txt' },
+    });
+  });
+
+  it.each(['deb', 'AppImage'] as const)('Linux %s 安装版保持原来的安装格式', async (linuxPackage) => {
+    const request = async () => Response.json([{ ...release(), assets: [
+      { name: 'mini-classroom-1.4.0-linux-x86_64.AppImage', size: 10, state: 'uploaded' },
+      { name: 'mini-classroom-1.4.0-linux-amd64.deb', size: 20, state: 'uploaded' },
+    ] }]);
+    await expect(findAvailableUpdate({ ...target, platform: 'linux', arch: 'x64', linuxPackage }, request)).resolves.toMatchObject({
+      installer: { name: expect.stringMatching(new RegExp(`\\.${linuxPackage}$`)) },
+    });
   });
 
   it('较新版本尚无本机安装包时，仍可推荐可用的较低新版本', async () => {
@@ -146,7 +187,7 @@ describe('桌面更新提醒与用户选择', () => {
     expect(app.showMessage).toHaveBeenCalledWith(expect.objectContaining({
       message: '发现微课堂 1.4.0',
       detail: expect.stringContaining(body),
-      buttons: ['前往下载', '稍后提醒', '跳过此版本'],
+      buttons: ['一键更新', '稍后提醒', '跳过此版本', '查看完整说明'],
     }));
     expect(request).toHaveBeenCalledTimes(1);
     expect(app.openExternal).not.toHaveBeenCalled();
@@ -158,7 +199,7 @@ describe('桌面更新提醒与用户选择', () => {
     expect(app.showMessage).toHaveBeenCalledWith(expect.objectContaining({
       message: '发现微课堂 1.4.0',
       detail: expect.stringContaining('此版本暂未提供更新说明。'),
-      buttons: ['前往下载', '稍后提醒', '跳过此版本'],
+      buttons: ['一键更新', '稍后提醒', '跳过此版本', '查看完整说明'],
     }));
     expect(app.reportError).not.toHaveBeenCalled();
   });
@@ -168,7 +209,7 @@ describe('桌面更新提醒与用户选择', () => {
     ['大量短行', Array.from({ length: 100 }, (_, index) => `- 改进 ${index + 1}`).join('\n') + '\n结尾的重要说明'],
     ['表情符号', '🚀'.repeat(1000) + '结尾的重要说明'],
   ])('%s 显示有界预览并指引查看全文，下载仍指向同一版本', async (_kind, body) => {
-    const showMessage = vi.fn(async () => 0);
+    const showMessage = vi.fn(async () => 3);
     const app = client({ request: async () => Response.json([{ ...release(), body }]), showMessage });
     await app.checker.check();
     const detail = vi.mocked(app.showMessage).mock.calls[0]![0].detail!;
@@ -194,16 +235,69 @@ describe('桌面更新提醒与用户选择', () => {
     const app = client();
     await app.checker.check();
     expect(app.showMessage).toHaveBeenCalledWith(expect.objectContaining({
-      message: '发现微课堂 1.4.0', buttons: ['前往下载', '稍后提醒', '跳过此版本'], cancelId: 1,
+      message: '发现微课堂 1.4.0', buttons: ['一键更新', '稍后提醒', '跳过此版本', '查看完整说明'], cancelId: 1,
     }));
     expect(app.openExternal).not.toHaveBeenCalled();
   });
 
-  it('选择下载只打开对应版本发布页', async () => {
-    const openExternal = vi.fn(async () => {});
-    const app = client({ showMessage: async () => 0, openExternal });
+  it('一键更新先下载安装包再打开，成功时不跳转浏览器', async () => {
+    const app = client({ showMessage: confirmUpdate });
     await app.checker.check();
-    expect(openExternal).toHaveBeenCalledExactlyOnceWith('https://github.com/pipdax/mini-classroom/releases/tag/v1.4.0');
+    expect(app.downloadInstaller).toHaveBeenCalledTimes(1);
+    expect(app.openInstaller).toHaveBeenCalledExactlyOnceWith(join(directory, 'update.dmg'));
+    expect(app.openExternal).not.toHaveBeenCalled();
+    expect(app.onDownloadProgress).toHaveBeenLastCalledWith(-1);
+  });
+
+  it.each(['下载失败', '校验失败', '打开失败'])('%s 提供 GitHub 手动下载入口，并跳转到同一个版本', async (failure) => {
+    const app = client({
+      showMessage: confirmUpdate,
+      downloadInstaller: vi.fn(async () => { if (failure !== '打开失败') throw new Error(failure); return join(directory, 'update.dmg'); }),
+      openInstaller: vi.fn(async () => { throw new Error('打开失败'); }),
+    });
+    await app.checker.check();
+    expect(app.openExternal).toHaveBeenCalledExactlyOnceWith('https://github.com/pipdax/mini-classroom/releases/tag/v1.4.0');
+    if (failure !== '打开失败') expect(app.openInstaller).not.toHaveBeenCalled();
+    expect(app.onDownloadProgress).toHaveBeenLastCalledWith(-1);
+  });
+
+  it('下载失败后选择稍后再试不会自动打开 GitHub', async () => {
+    const showMessage = vi.fn(async (options: MessageBoxOptions) => options.title === '未能完成更新' ? 1 : confirmUpdate(options));
+    const app = client({ showMessage, downloadInstaller: async () => { throw new Error('断网'); } });
+    await app.checker.check();
+    expect(showMessage).toHaveBeenLastCalledWith(expect.objectContaining({ buttons: ['前往 GitHub 手动下载', '稍后再试'] }));
+    expect(app.openExternal).not.toHaveBeenCalled();
+    expect(app.openInstaller).not.toHaveBeenCalled();
+  });
+
+  it('用户取消下载时终止请求，不打开安装包也不显示失败提示', async () => {
+    const showMessage = vi.fn(async () => 0);
+    const app = client({ showMessage, downloadInstaller: async (_update, signal) => {
+      await Promise.resolve();
+      signal.throwIfAborted();
+      throw new Error('下载本应被取消');
+    } });
+    await app.checker.check();
+    expect(app.openInstaller).not.toHaveBeenCalled();
+    expect(app.openExternal).not.toHaveBeenCalled();
+    expect(showMessage).not.toHaveBeenCalledWith(expect.objectContaining({ title: '未能完成更新' }));
+    expect(app.reportError).not.toHaveBeenCalled();
+  });
+
+  it('下载中重复检查不重复下载，退出可中止当前下载', async () => {
+    const downloadInstaller = vi.fn(async (_update: AvailableUpdate, signal: AbortSignal): Promise<string> => new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    }));
+    const app = client({ showMessage: confirmUpdate, downloadInstaller });
+    const first = app.checker.check();
+    await vi.waitFor(() => expect(downloadInstaller).toHaveBeenCalledTimes(1));
+    const repeated = app.checker.check(true);
+    app.checker.cancelDownload();
+    await Promise.all([first, repeated]);
+    expect(downloadInstaller).toHaveBeenCalledTimes(1);
+    expect(app.openInstaller).not.toHaveBeenCalled();
+    expect(app.openExternal).not.toHaveBeenCalled();
+    expect(app.onDownloadProgress).toHaveBeenLastCalledWith(-1);
   });
 
   it('稍后提醒至少等待 24 小时，重启仍遵守间隔，到期可以再次提示', async () => {
@@ -320,7 +414,7 @@ describe('桌面更新提醒与用户选择', () => {
   });
 
   it('打开浏览器失败时提示下载页未打开，不谎报检查失败', async () => {
-    const showMessage = vi.fn(async () => 0);
+    const showMessage = vi.fn(async () => 3);
     const app = client({ showMessage, openExternal: async () => { throw new Error('系统浏览器不可用'); } });
     await app.checker.check();
     expect(showMessage).toHaveBeenLastCalledWith(expect.objectContaining({ message: '没有打开下载页，请稍后重试。' }));

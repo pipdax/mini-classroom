@@ -3,6 +3,7 @@ import { dirname } from 'node:path';
 import type { MessageBoxOptions } from 'electron';
 import { gt, prerelease, valid } from 'semver';
 import { z } from 'zod';
+import type { UpdateAsset, UpdateRequest } from './update-download';
 
 const repositoryUrl = 'https://github.com/pipdax/mini-classroom';
 const releasesApi = 'https://api.github.com/repos/pipdax/mini-classroom/releases';
@@ -13,7 +14,7 @@ const releasesSchema = z.array(z.object({
   draft: z.boolean(),
   prerelease: z.boolean(),
   body: z.string().nullish(),
-  assets: z.array(z.object({ name: z.string(), state: z.string(), size: z.number().nonnegative() })),
+  assets: z.array(z.object({ name: z.string(), state: z.string(), size: z.number().int().nonnegative(), digest: z.string().nullish() })),
 }));
 
 const stateSchema = z.object({
@@ -21,19 +22,21 @@ const stateSchema = z.object({
   skippedVersion: z.string().optional(),
 });
 type UpdateState = z.infer<typeof stateSchema>;
-type Request = (url: string, options: RequestInit) => Promise<Response>;
 
 interface UpdateTarget {
   currentVersion: string;
   platform: NodeJS.Platform;
   arch: string;
+  linuxPackage?: 'AppImage' | 'deb';
 }
 
-interface AvailableUpdate {
+export interface AvailableUpdate {
   version: string;
   prerelease: boolean;
   url: string;
   releaseNotes: string;
+  installer: UpdateAsset;
+  checksums?: UpdateAsset;
 }
 
 /** 在原生弹窗中以纯文本显示说明，限制行数和字数，保留完整的 Unicode 字符。 */
@@ -59,13 +62,15 @@ function installerNames(version: string, target: UpdateTarget): string[] {
   }
   if (target.platform === 'win32' && target.arch === 'x64') return [`${prefix}-win-x64.exe`];
   if (target.platform === 'linux' && target.arch === 'x64') {
+    if (target.linuxPackage === 'deb') return [`${prefix}-linux-amd64.deb`];
+    if (target.linuxPackage === 'AppImage') return [`${prefix}-linux-x86_64.AppImage`];
     return [`${prefix}-linux-x86_64.AppImage`, `${prefix}-linux-amd64.deb`];
   }
   return [];
 }
 
 /** 从已发布版本中选择本机可安装的最高版本，包含项目当前使用的预发布测试版。 */
-export async function findAvailableUpdate(target: UpdateTarget, request: Request): Promise<AvailableUpdate | undefined> {
+export async function findAvailableUpdate(target: UpdateTarget, request: UpdateRequest): Promise<AvailableUpdate | undefined> {
   if (!valid(target.currentVersion)) throw new Error('无法识别当前应用版本。');
   const signal = AbortSignal.timeout(10_000);
   let latest: AvailableUpdate | undefined;
@@ -85,14 +90,29 @@ export async function findAvailableUpdate(target: UpdateTarget, request: Request
       if (release.draft || !valid(version) || !gt(version, target.currentVersion)) continue;
       if (latest && !gt(version, latest.version)) continue;
       const names = installerNames(version, target);
-      const hasInstaller = release.assets.some((asset) => names.includes(asset.name) && asset.state === 'uploaded' && asset.size > 0);
-      if (!hasInstaller) continue;
+      let installer: UpdateAsset | undefined;
+      const downloadBase = `${repositoryUrl}/releases/download/${encodeURIComponent(release.tag_name)}`;
+      function downloadAsset(asset: (typeof release.assets)[number]): UpdateAsset {
+        return {
+          name: asset.name, size: asset.size,
+          url: `${downloadBase}/${encodeURIComponent(asset.name)}`,
+          sha256: /^sha256:[a-f\d]{64}$/i.test(asset.digest ?? '') ? asset.digest!.slice(7).toLowerCase() : undefined,
+        };
+      }
+      for (const name of names) {
+        const asset = release.assets.find((entry) => entry.name === name && entry.state === 'uploaded' && entry.size > 0);
+        if (asset) { installer = downloadAsset(asset); break; }
+      }
+      if (!installer) continue;
+      const checksums = release.assets.find((asset) => asset.name === 'SHA256SUMS.txt' && asset.state === 'uploaded' && asset.size > 0);
       latest = {
         version,
         prerelease: release.prerelease || prerelease(version) !== null,
         // 下载入口只由固定仓库和合法版本标签组成，不打开接口返回的任意地址。
         url: `${repositoryUrl}/releases/tag/${encodeURIComponent(release.tag_name)}`,
         releaseNotes: release.body ?? '',
+        installer,
+        checksums: checksums ? downloadAsset(checksums) : undefined,
       };
     }
     // 只读取下一页标记，后续请求仍发往固定仓库；整个检查共用超时。
@@ -103,10 +123,13 @@ export async function findAvailableUpdate(target: UpdateTarget, request: Request
 
 interface UpdateCheckerOptions extends UpdateTarget {
   statePath: string;
-  request: Request;
+  request: UpdateRequest;
   isAvailable: () => boolean;
   showMessage: (options: MessageBoxOptions) => Promise<number>;
   openExternal: (url: string) => Promise<void>;
+  downloadInstaller: (update: AvailableUpdate, signal: AbortSignal, onProgress: (progress: number) => void) => Promise<string>;
+  openInstaller: (path: string) => Promise<void>;
+  onDownloadProgress: (progress: number) => void;
   reportError: (error: unknown) => void;
 }
 
@@ -115,6 +138,7 @@ export function createUpdateChecker(options: UpdateCheckerOptions) {
   let state: UpdateState = {};
   let pending: Promise<void> | undefined;
   let manuallyRequested = false;
+  let downloadController: AbortController | undefined;
   try {
     state = stateSchema.parse(JSON.parse(readFileSync(options.statePath, 'utf8')));
   } catch (error) {
@@ -132,6 +156,59 @@ export function createUpdateChecker(options: UpdateCheckerOptions) {
     } finally {
       try { rmSync(temporaryPath, { force: true }); } catch (error) { options.reportError(error); }
     }
+  }
+
+  async function openReleasePage(url: string): Promise<void> {
+    try {
+      await options.openExternal(url);
+    } catch (error) {
+      options.reportError(error);
+      if (options.isAvailable()) await options.showMessage({ type: 'info', title: '检查更新', message: '没有打开下载页，请稍后重试。', buttons: ['知道了'] });
+    }
+  }
+
+  async function installUpdate(update: AvailableUpdate): Promise<void> {
+    const controller = new AbortController();
+    const progressDialog = new AbortController();
+    downloadController = controller;
+    let finished = false;
+    let installerPath: string | undefined;
+    let failure: unknown;
+    options.onDownloadProgress(0);
+    const dialogClosed = options.showMessage({
+      type: 'info', title: '正在下载更新', message: `正在下载微课堂 ${update.version}`,
+      detail: '下载并校验完成后会打开安装包。你可以取消下载，继续使用当前版本。',
+      buttons: ['取消下载'], defaultId: 0, cancelId: 0, signal: progressDialog.signal,
+    }).then(() => { if (!finished) controller.abort(); }).catch((error) => { options.reportError(error); controller.abort(); });
+    try {
+      installerPath = await options.downloadInstaller(update, controller.signal, options.onDownloadProgress);
+    } catch (error) {
+      failure = error;
+    } finally {
+      finished = true;
+      progressDialog.abort();
+      await dialogClosed;
+      downloadController = undefined;
+      options.onDownloadProgress(-1);
+    }
+    if (controller.signal.aborted || !options.isAvailable()) return;
+    if (installerPath) {
+      try {
+        await options.openInstaller(installerPath);
+        return;
+      } catch (error) {
+        failure = error;
+      }
+    }
+    options.reportError(failure);
+    if (!options.isAvailable()) return;
+    const response = await options.showMessage({
+      type: 'info', title: '未能完成更新',
+      message: installerPath ? '安装包已下载，但没有成功打开' : '未能下载安装包',
+      detail: '可以前往此版本的 GitHub 发布页手动下载安装。当前版本和学习记录不受影响。',
+      buttons: ['前往 GitHub 手动下载', '稍后再试'], defaultId: 0, cancelId: 1, noLink: true,
+    });
+    if (response === 0 && options.isAvailable()) await openReleasePage(update.url);
   }
 
   async function runCheck(): Promise<void> {
@@ -170,10 +247,14 @@ export function createUpdateChecker(options: UpdateCheckerOptions) {
     const response = await options.showMessage({
       type: 'info', title: '微课堂有新版本',
       message: `发现微课堂 ${update.version}${update.prerelease ? '（测试版）' : ''}`,
-      detail: `当前版本：${options.currentVersion}。\n\n本次更新说明：\n${releaseNotesPreview(update.releaseNotes)}\n\n选择“前往下载”可查看完整说明并下载安装包。退出微课堂后再安装，学习记录会保留。`,
-      buttons: ['前往下载', '稍后提醒', '跳过此版本'], defaultId: 1, cancelId: 1, noLink: true,
+      detail: `当前版本：${options.currentVersion}。\n\n本次更新说明：\n${releaseNotesPreview(update.releaseNotes)}\n\n选择“一键更新”会下载安装包并打开；也可查看完整说明。请退出微课堂后，按系统提示完成安装，学习记录会保留。`,
+      buttons: ['一键更新', '稍后提醒', '跳过此版本', '查看完整说明'], defaultId: 1, cancelId: 1, noLink: true,
     });
     if (!options.isAvailable()) return;
+    if (response === 3) {
+      await openReleasePage(update.url);
+      return;
+    }
     if (response === 2) {
       state.skippedVersion = update.version;
       saveState();
@@ -184,12 +265,7 @@ export function createUpdateChecker(options: UpdateCheckerOptions) {
       saveState();
     }
     if (response === 0) {
-      try {
-        await options.openExternal(update.url);
-      } catch (error) {
-        options.reportError(error);
-        if (options.isAvailable()) await options.showMessage({ type: 'info', title: '检查更新', message: '没有打开下载页，请稍后重试。', buttons: ['知道了'] });
-      }
+      await installUpdate(update);
     }
   }
 
@@ -205,5 +281,5 @@ export function createUpdateChecker(options: UpdateCheckerOptions) {
     return pending;
   }
 
-  return { check };
+  return { check, cancelDownload: () => downloadController?.abort() };
 }

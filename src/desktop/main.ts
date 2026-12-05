@@ -4,6 +4,7 @@ import { app, BrowserWindow, dialog, Menu, net, session, shell, type MenuItemCon
 import { type Runtime, startRuntime } from '../server/runtime';
 import { canImportDatabase, importDatabase } from './data';
 import { createUpdateChecker, UPDATE_CHECK_INTERVAL } from './updates';
+import { downloadUpdate } from './update-download';
 
 app.setName('微课堂');
 // 支持隔离的验证目录，烟测和开发不会读取用户实际的学习记录。
@@ -204,6 +205,7 @@ if (!app.requestSingleInstanceLock()) {
     event.preventDefault();
     if (quitting) return;
     quitting = true;
+    updateChecker?.cancelDownload();
     for (const window of BrowserWindow.getAllWindows()) window.destroy();
     // 模型网络请求可能长时间不结束；到期退出后，下次启动从持久任务队列恢复。
     const deadline = setTimeout(() => app.exit(0), 5000);
@@ -222,8 +224,10 @@ if (!app.requestSingleInstanceLock()) {
     await launchRuntime();
     session.defaultSession.setPermissionCheckHandler((_contents, permission, origin) => permission === 'notifications' && isAppUrl(origin));
     session.defaultSession.setPermissionRequestHandler((contents, permission, callback) => callback(permission === 'notifications' && isAppUrl(contents.getURL())));
+    let downloadPercent = -1;
     updateChecker = createUpdateChecker({
       currentVersion: app.getVersion(), platform: process.platform, arch: process.arch,
+      linuxPackage: process.platform === 'linux' ? (process.env.APPIMAGE ? 'AppImage' : 'deb') : undefined,
       statePath: join(app.getPath('userData'), 'update-state.json'),
       request: (url, options) => net.fetch(url, options),
       isAvailable: () => !quitting && !importing && BrowserWindow.getAllWindows().length > 0,
@@ -233,6 +237,33 @@ if (!app.requestSingleInstanceLock()) {
         return (await dialog.showMessageBox(window, options)).response;
       },
       openExternal: (url) => shell.openExternal(url),
+      downloadInstaller: (update, signal, onProgress) => downloadUpdate({
+        installer: update.installer, checksums: update.checksums,
+        directory: join(app.getPath('downloads'), '微课堂更新'),
+        request: (url, options) => net.fetch(url, options), signal, onProgress,
+      }),
+      openInstaller: async (path) => {
+        if (path.endsWith('.AppImage')) {
+          shell.showItemInFolder(path);
+          const window = mainWindow ?? BrowserWindow.getAllWindows()[0];
+          if (window) await dialog.showMessageBox(window, {
+            type: 'info', title: '更新已下载', message: '新版 AppImage 已下载',
+            detail: '已打开下载文件夹。请退出微课堂，用新版 AppImage 替换原来的文件，再打开它继续学习。', buttons: ['知道了'],
+          });
+          return;
+        }
+        const error = await shell.openPath(path);
+        if (error) throw new Error(error);
+      },
+      onDownloadProgress: (progress) => {
+        const window = mainWindow ?? BrowserWindow.getAllWindows()[0];
+        if (!window) return;
+        const percent = progress < 0 ? -1 : Math.floor(progress * 100);
+        if (percent === downloadPercent) return;
+        downloadPercent = percent;
+        window.setProgressBar(progress);
+        window.setTitle(percent >= 0 ? `微课堂 — 正在下载更新 ${percent}%` : '微课堂');
+      },
       reportError,
     });
     createMenu();

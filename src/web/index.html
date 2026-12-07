@@ -7,6 +7,14 @@
     <title>微课堂</title>
     <meta name="description" content="利用碎片时间，把一个主题拆成知识点，真正学会并长期记住" />
     <meta name="theme-color" content="#f5f6f3" />
+    <script>
+      // 在样式和应用加载前恢复暖纸灰，避免刷新时先闪出白底。
+      try {
+        if (localStorage.getItem('weiketang.theme') === 'warm') document.documentElement.dataset.theme = 'warm';
+      } catch {
+        // 浏览器禁用存储时保留默认外观，进入页面后仍可切换。
+      }
+    </script>
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />

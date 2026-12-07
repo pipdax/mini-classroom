@@ -106,8 +106,17 @@ export function SpatialMap({ map, selectedLeafId, selectedDomainId, topicFilter,
     };
     const observer = new ResizeObserver(resize);
     observer.observe(box);
+    // 外观切换也要重绘；减少动态效果时不能等待下一次鼠标操作。
+    const themeObserver = new MutationObserver(() => {
+      s.palette = readPalette(box);
+      s.dirty = true;
+    });
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     resize();
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      themeObserver.disconnect();
+    };
   }, []);
 
   // 绘制循环

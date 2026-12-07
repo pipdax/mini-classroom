@@ -30,7 +30,7 @@ export async function renderMermaid(code: string): Promise<string> {
     mermaid.initialize({
       startOnLoad: false,
       securityLevel: 'strict',
-      // 界面只有浅色主题，图用中性配色，和界面的青绿色系协调
+      // 两种外观都使用浅底深字，图解保持中性配色。
       theme: 'neutral',
       flowchart: natural,
       sequence: natural,

@@ -9,6 +9,7 @@ const PATHS = {
   settings:
     'M8 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM13 8.6V7.4l-1.5-.5-.4-1 .7-1.4-.9-.9-1.4.7-1-.4L8.6 2.5H7.4l-.5 1.5-1 .4-1.4-.7-.9.9.7 1.4-.4 1-1.5.5v1.2l1.5.5.4 1-.7 1.4.9.9 1.4-.7 1 .4.5 1.5h1.2l.5-1.5 1-.4 1.4.7.9-.9-.7-1.4.4-1 1.5-.5Z',
   personalize: 'M2.5 4.5h3M8.5 4.5h5M2.5 11.5h5M10.5 11.5h3M5.5 2.5h3v4h-3zM7.5 9.5h3v4h-3z',
+  moon: 'M13.3 9.5A5.8 5.8 0 0 1 6.5 2.7a5.8 5.8 0 1 0 6.8 6.8Z',
   menu: 'M2.5 4.5h11M2.5 8h11M2.5 11.5h11',
   close: 'M4 4l8 8M12 4l-8 8',
   help: 'M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0ZM6.5 6a1.5 1.5 0 1 1 2.4 1.2C8.3 7.6 8 8 8 9M8 11h.01',
@@ -40,10 +41,10 @@ export function Icon({ name, label }: { name: IconName; label?: string }) {
 export function Mark() {
   return (
     <svg viewBox="0 0 22 22" width="22" height="22" aria-hidden="true">
-      <rect x="1" y="14" width="4" height="7" rx="1.5" fill="#b7d9d3" />
-      <rect x="6.5" y="10" width="4" height="11" rx="1.5" fill="#7dbcb2" />
-      <rect x="12" y="6" width="4" height="15" rx="1.5" fill="#3d968b" />
-      <rect x="17.5" y="1" width="4" height="20" rx="1.5" fill="#1b6e66" />
+      <rect x="1" y="14" width="4" height="7" rx="1.5" fill="var(--stage-understand)" />
+      <rect x="6.5" y="10" width="4" height="11" rx="1.5" fill="var(--stage-recall)" />
+      <rect x="12" y="6" width="4" height="15" rx="1.5" fill="var(--stage-apply)" />
+      <rect x="17.5" y="1" width="4" height="20" rx="1.5" fill="var(--stage-retain)" />
     </svg>
   );
 }

@@ -6,6 +6,7 @@ import { TopicNavItem } from './components/TopicNavItem';
 import { useResource } from './hooks';
 import { TOUR_STEPS } from './onboarding';
 import { useReminders } from './reminders';
+import { type Theme, applyTheme, readTheme, saveTheme } from './theme';
 import { type Route, navigate, routeHash, useRoute } from './router';
 import { DayReviewPage } from './screens/DayReviewPage';
 import { HomeScreen } from './screens/HomeScreen';
@@ -52,6 +53,7 @@ const TITLES: Record<Route['name'], string> = {
 
 export function App() {
   const route = useRoute();
+  const [theme, setTheme] = useState(readTheme);
   const [menuOpen, setMenuOpen] = useState(false);
   const onboarding = useResource(api.onboarding, []);
   const [tourIndex, setTourIndex] = useState<number | null>(null);
@@ -66,6 +68,13 @@ export function App() {
   const topics = useResource(() => api.listTopics().then((r) => r.topics), [route.name]);
   const [topicRevision, setTopicRevision] = useState(0);
   useReminders();
+
+  function toggleTheme() {
+    const next = theme === 'warm' ? 'light' : 'warm';
+    applyTheme(next);
+    saveTheme(next);
+    setTheme(next);
+  }
 
   function onTopicDeleted() {
     setSession(null);
@@ -138,7 +147,7 @@ export function App() {
 
   // 教程放在页面之外，切换全屏星图时也保持同一个遮罩和当前步骤。
   const page = route.name === 'starmap'
-    ? <StarMapScreen pointId={route.pointId} knownId={route.knownId} domainId={route.domainId} menu={<NavDropdown route={route} topics={topics.data ?? []} onTopicDeleted={onTopicDeleted} />} />
+    ? <StarMapScreen pointId={route.pointId} knownId={route.knownId} domainId={route.domainId} menu={<NavDropdown route={route} topics={topics.data ?? []} onTopicDeleted={onTopicDeleted} theme={theme} onToggleTheme={toggleTheme} />} />
     : (
     <div className="app">
       <nav className={`sidebar ${!tourClosing && menuOpen ? 'open' : ''} ${tourStep ? 'tour-navigation' : ''}`} aria-label="主导航">
@@ -162,12 +171,7 @@ export function App() {
         </div>
         <div className="sidebar-bottom">
           <div className="sidebar-preferences" role="group" aria-label="设置与个性化">
-            {PREFERENCES_NAV.map((item) => (
-              <a key={item.label} className="nav-item" href={routeHash(item.route)} aria-current={isCurrent(route, item.route) ? 'page' : undefined}>
-                <Icon name={item.icon} />
-                {item.label}
-              </a>
-            ))}
+            <PreferencesNav route={route} theme={theme} onToggleTheme={toggleTheme} onNavigate={() => setMenuOpen(false)} />
           </div>
         </div>
       </nav>
@@ -212,8 +216,38 @@ function isCurrent(route: Route, target: Route): boolean {
   return route.name === target.name;
 }
 
+/** 侧栏和全屏菜单共用设置入口；夜间模式只占设置右侧的一小格。 */
+function PreferencesNav({ route, theme, onToggleTheme, onNavigate }: {
+  route: Route;
+  theme: Theme;
+  onToggleTheme: () => void;
+  onNavigate: () => void;
+}) {
+  return PREFERENCES_NAV.map(item => (
+    <div key={item.label} className="preference-row">
+      <a className="nav-item" href={routeHash(item.route)} aria-current={isCurrent(route, item.route) ? 'page' : undefined} onClick={onNavigate}>
+        <Icon name={item.icon} />{item.label}
+      </a>
+      {item.route.name === 'settings' && (
+        <span className="theme-toggle-slot">
+          <button type="button" className="icon-btn theme-toggle" aria-label="夜间模式" aria-pressed={theme === 'warm'}
+            title={theme === 'warm' ? '切换到日间模式' : '切换到夜间模式（暖纸灰）'} onClick={onToggleTheme}>
+            <Icon name="moon" />
+          </button>
+        </span>
+      )}
+    </div>
+  ));
+}
+
 /** 全屏页面用的下拉菜单：内容与侧栏相同，点外面或按 Esc 收起 */
-function NavDropdown({ route, topics, onTopicDeleted }: { route: Route; topics: Topic[]; onTopicDeleted: () => void }) {
+function NavDropdown({ route, topics, onTopicDeleted, theme, onToggleTheme }: {
+  route: Route;
+  topics: Topic[];
+  onTopicDeleted: () => void;
+  theme: Theme;
+  onToggleTheme: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const [topicActionsOpen, setTopicActionsOpen] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -250,12 +284,7 @@ function NavDropdown({ route, topics, onTopicDeleted }: { route: Route; topics: 
           ))}
           <TopicNav topics={topics} route={route} onDeleted={onTopicDeleted} onActionsOpenChange={setTopicActionsOpen} />
           <div className="nav-dropdown-divider" />
-          {PREFERENCES_NAV.map((item) => (
-            <a key={item.label} className="nav-item" href={routeHash(item.route)} onClick={() => setOpen(false)}>
-              <Icon name={item.icon} />
-              {item.label}
-            </a>
-          ))}
+          <PreferencesNav route={route} theme={theme} onToggleTheme={onToggleTheme} onNavigate={() => setOpen(false)} />
         </nav>
       )}
     </div>

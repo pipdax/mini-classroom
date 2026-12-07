@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 const require = createRequire(import.meta.url);
 const builderRequire = createRequire(require.resolve('electron-builder/package.json'));
 const appBuilderRequire = createRequire(builderRequire.resolve('app-builder-lib/package.json'));
+const asar = appBuilderRequire('@electron/asar');
 const rebuildRequire = createRequire(appBuilderRequire.resolve('@electron/rebuild'));
 const nodeGypCli = rebuildRequire.resolve('node-gyp/bin/node-gyp.js');
 const tar = appBuilderRequire('tar');
@@ -22,6 +23,36 @@ const header = '#define MINI_CLASSROOM_HEADER_FIXTURE 1\n';
 
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+});
+
+describe('桌面内容归档', () => {
+  it('保留应用内容与原生模块，并排除明确禁止打包的配置文件', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'mini-classroom-asar-'));
+    cleanups.push(() => rm(root, { recursive: true, force: true }));
+    const source = join(root, 'app');
+    await mkdir(join(source, 'native'), { recursive: true });
+    const entry = 'console.log("微课堂");\n';
+    const native = Buffer.from('原生模块测试内容');
+    await writeFile(join(source, 'main.mjs'), entry);
+    await writeFile(join(source, 'native/addon.node'), native);
+    await writeFile(join(source, '.env'), '不应进入安装包的配置');
+    const archive = join(root, 'app.asar');
+
+    await asar.createPackageWithOptions(source, archive, {
+      unpack: '**/*.node',
+      globOptions: { ignore: ['**/.env'] },
+    });
+
+    expect(asar.listPackage(archive).sort()).toEqual(['/main.mjs', '/native', '/native/addon.node']);
+    expect(asar.extractFile(archive, 'main.mjs').toString('utf8')).toBe(entry);
+    expect(asar.statFile(archive, 'native/addon.node').unpacked).toBe(true);
+    expect(await readFile(join(`${archive}.unpacked`, 'native/addon.node'))).toEqual(native);
+    const extracted = join(root, 'extracted');
+    asar.extractAll(archive, extracted);
+    expect(await readFile(join(extracted, 'main.mjs'), 'utf8')).toBe(entry);
+    expect(await readFile(join(extracted, 'native/addon.node'))).toEqual(native);
+    expect(existsSync(join(extracted, '.env'))).toBe(false);
+  });
 });
 
 /** 提供本机头文件镜像，验证真实安装入口的解压、文件筛选和校验值检查。 */

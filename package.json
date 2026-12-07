@@ -33,8 +33,12 @@
   },
   "pnpm": {
     "overrides": {
+      "@electron/asar": "4.3.4",
+      "@electron/universal": "3.0.6",
       "@esbuild-kit/core-utils>esbuild": "0.25.12",
-      "cross-spawn@>=7.0.0 <7.1.0": "7.1.0",
+      "app-builder-lib>electron-builder-squirrel-windows": "-",
+      "cross-spawn@>=7.0.0 <7.1.1": "7.1.1",
+      "mermaid>dompurify": "3.5.0",
       "minimatch@>=7.0.0 <11.0.10": "11.0.10",
       "tar@>=7.0.0 <8.0.5": "8.0.5"
     },

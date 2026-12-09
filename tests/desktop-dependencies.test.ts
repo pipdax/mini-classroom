@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -43,7 +43,12 @@ describe('桌面内容归档', () => {
       globOptions: { ignore: ['**/.env'] },
     });
 
-    expect(asar.listPackage(archive).sort()).toEqual(['/main.mjs', '/native', '/native/addon.node']);
+    // ASAR 返回当前系统的路径格式，Windows 使用反斜杠。
+    expect(asar.listPackage(archive).sort()).toEqual([
+      join(sep, 'main.mjs'),
+      join(sep, 'native'),
+      join(sep, 'native', 'addon.node'),
+    ]);
     expect(asar.extractFile(archive, 'main.mjs').toString('utf8')).toBe(entry);
     expect(asar.statFile(archive, 'native/addon.node').unpacked).toBe(true);
     expect(await readFile(join(`${archive}.unpacked`, 'native/addon.node'))).toEqual(native);

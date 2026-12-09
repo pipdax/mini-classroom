@@ -59,9 +59,61 @@ async function closeAndVerify(instance, origin) {
   await assert.rejects(fetch(`${origin}/api/health`, { signal: AbortSignal.timeout(2000) }));
 }
 
+/**
+ * 验证安装包能接收图片内容和图片地址，不访问付费模型。
+ *
+ * Args:
+ *   instance: 已启动的打包应用。
+ *   origin: 应用正在使用的本机服务地址。
+ */
+async function verifyImageResponses(instance, origin) {
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jZk0AAAAASUVORK5CYII=';
+  const results = await instance.evaluate(async (_electron, { origin, png }) => {
+    const originalFetch = globalThis.fetch;
+    const results = [];
+    const baseUrl = 'https://image-fixture.example.test/v1';
+    try {
+      for (const format of ['b64_json', 'url']) {
+        globalThis.fetch = async (input, init) => {
+          if (String(input) !== `${baseUrl}/images/generations`) return originalFetch(input, init);
+          // data URL 也走 SDK 的独立下载流程，可在离线条件下覆盖延迟加载的运行依赖。
+          const image = format === 'url' ? { url: `data:image/png;base64,${png}` } : { b64_json: png };
+          return Response.json({ created: 1, data: [image] });
+        };
+        const response = await originalFetch(`${origin}/api/settings/ai/test`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ target: 'image', patch: {
+            text: { provider: 'openai-compatible', baseUrl, model: 'fixture-text' },
+            image: { baseUrl, model: 'gpt-image-2', apiKey: 'fixture-key' },
+          } }),
+        });
+        results.push({ format, status: response.status, body: await response.json() });
+      }
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+    return results;
+  }, { origin, png });
+  for (const { format, status, body } of results) {
+    assert.equal(status, 200);
+    assert.equal(body.ok, true, `${format} 图片测试失败：${body.message}`);
+    assert.equal(body.image, `data:image/png;base64,${png}`);
+  }
+  const bundledDownloadDependency = await instance.evaluate(({ app }) => {
+    const { createRequire } = process.getBuiltinModule('node:module');
+    const { join, relative, isAbsolute } = process.getBuiltinModule('node:path');
+    const require = createRequire(join(app.getAppPath(), 'package.json'));
+    const location = relative(app.getAppPath(), require.resolve('undici/package.json'));
+    return !location.startsWith('..') && !isAbsolute(location);
+  });
+  assert.equal(bundledDownloadDependency, true, '图片下载依赖必须来自安装包，不能借用源码目录的依赖。');
+}
+
 try {
   const first = await launch();
   application = first.instance;
+  await verifyImageResponses(first.instance, first.origin);
   await first.page.getByRole('dialog').getByRole('heading', { name: '欢迎来到微课堂' }).waitFor();
   await first.page.getByRole('dialog').getByRole('button', { name: '暂时跳过' }).click();
   await first.page.waitForFunction(async () => (await (await fetch('/api/onboarding')).json()).seen === true);
@@ -109,7 +161,7 @@ try {
   await closeAndVerify(second.instance, second.origin);
   application = undefined;
   assert.deepEqual(pageErrors, []);
-  console.log('安装包验证通过：独立启动、重复启动保护、页面与接口、沙箱隔离、记录持久化、回顾子窗口、退出停止服务。');
+  console.log('安装包验证通过：独立启动、Base64 与 URL 图片接收、重复启动保护、页面与接口、沙箱隔离、记录持久化、回顾子窗口、退出停止服务。');
 } finally {
   if (application) await application.close();
   await rm(directory, { recursive: true, force: true });

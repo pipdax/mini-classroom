@@ -10,6 +10,7 @@ const output = join(root, 'dist/desktop-app');
 const sourcePackage = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
 const require = createRequire(import.meta.url);
 const sqlitePackage = JSON.parse(await readFile(require.resolve('better-sqlite3/package.json'), 'utf8'));
+const undiciPackage = JSON.parse(await readFile(require.resolve('undici/package.json'), 'utf8'));
 
 // 只从明确列出的资源生成安装内容，个人配置、数据库和日志不进入打包目录。
 await rm(output, { recursive: true, force: true });
@@ -21,7 +22,7 @@ await build({
   platform: 'node',
   format: 'esm',
   target: 'node24',
-  external: ['electron', 'better-sqlite3'],
+  external: ['electron', 'better-sqlite3', 'undici'],
   // 少数 CommonJS 依赖仍使用 require；只为打包后的 Node 入口提供标准解析器。
   banner: { js: "import { createRequire as createNodeRequire } from 'node:module'; const require = createNodeRequire(import.meta.url);" },
 });
@@ -32,7 +33,7 @@ for (const name of ['LICENSE', 'THIRD_PARTY_NOTICES.md']) {
   await cp(join(root, name), join(output, name));
 }
 
-/** 复制原生模块及其明确依赖，解开 pnpm 链接，使安装包可以脱离源码目录运行。 */
+/** 复制独立运行所需的模块及其依赖，解开 pnpm 链接，使安装包可以脱离源码目录运行。 */
 async function copyDependency(name, fromRequire, destination) {
   const packagePath = fromRequire.resolve(`${name}/package.json`);
   const packageRoot = dirname(packagePath);
@@ -50,6 +51,8 @@ async function copyDependency(name, fromRequire, destination) {
 }
 
 await copyDependency('better-sqlite3', require, output);
+// AI SDK 下载 URL 图片时动态加载 undici，无法由 esbuild 自动收集。
+await copyDependency('undici', require, output);
 await writeFile(join(output, 'package.json'), `${JSON.stringify({
   name: sourcePackage.name,
   version: sourcePackage.version,
@@ -62,7 +65,7 @@ await writeFile(join(output, 'package.json'), `${JSON.stringify({
   main: 'main.mjs',
   // 临时目录采用普通 node_modules 布局，避免打包器回到源码目录收集全部依赖。
   packageManager: `npm@${execSync('npm --version', { encoding: 'utf8' }).trim()}`,
-  dependencies: { 'better-sqlite3': sqlitePackage.version },
+  dependencies: { 'better-sqlite3': sqlitePackage.version, undici: undiciPackage.version },
   devDependencies: { electron: sourcePackage.devDependencies.electron },
 }, null, 2)}\n`);
 console.log(`桌面应用内容已生成：${output}`);

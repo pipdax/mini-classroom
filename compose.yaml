@@ -1,0 +1,15 @@
+# 本机单用户运行：docker compose up -d，然后打开 http://127.0.0.1:6301
+services:
+  mini-classroom:
+    build: .
+    image: mini-classroom:local
+    # 只映射到宿主本机地址；服务没有登录认证，不要改成 0.0.0.0 或去掉 127.0.0.1
+    # 宿主端口避开源码版的 6101~6121、6201~6221：两者同时运行时，同号端口会打开源码版而不是容器
+    ports:
+      - "127.0.0.1:6301:6201"
+    volumes:
+      - mini-classroom-data:/data
+    restart: unless-stopped
+
+volumes:
+  mini-classroom-data:

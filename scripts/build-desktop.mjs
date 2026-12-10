@@ -1,9 +1,10 @@
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { dirname, join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { copyDependency } from './lib/copy-dependency.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const output = join(root, 'dist/desktop-app');
@@ -42,23 +43,6 @@ await cp(join(root, 'src/store/migrations'), join(output, 'migrations'), { recur
 await cp(join(root, 'docs/assets/branding/icon.png'), join(output, 'icon.png'));
 for (const name of ['LICENSE', 'THIRD_PARTY_NOTICES.md']) {
   await cp(join(root, name), join(output, name));
-}
-
-/** 复制独立运行所需的模块及其依赖，解开 pnpm 链接，使安装包可以脱离源码目录运行。 */
-async function copyDependency(name, fromRequire, destination) {
-  const packagePath = fromRequire.resolve(`${name}/package.json`);
-  const packageRoot = dirname(packagePath);
-  const metadata = JSON.parse(await readFile(packagePath, 'utf8'));
-  const target = resolve(destination, 'node_modules', name);
-  await cp(packageRoot, target, {
-    recursive: true,
-    dereference: true,
-    filter: (path) => path !== join(packageRoot, 'node_modules'),
-  });
-  const dependencyRequire = createRequire(packagePath);
-  for (const dependency of Object.keys(metadata.dependencies ?? {})) {
-    await copyDependency(dependency, dependencyRequire, target);
-  }
 }
 
 await copyDependency('better-sqlite3', require, output);

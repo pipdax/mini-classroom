@@ -33,6 +33,20 @@ pnpm dev:web
 
 `pnpm build:web` 输出 `dist/web`，单独这个目录不能运行完整应用。`pnpm start` 用于源码运行，仍使用 Vite 开发服务器；桌面安装包加载正式构建的页面，并自动启动本机服务。
 
+## 构建容器镜像
+
+容器用于本机单用户体验，入口是 `src/server/container.ts`：监听容器内的 `0.0.0.0`，与桌面版一样由同一端口提供页面和接口，数据库默认在 `/data/weiketang.sqlite`。`compose.yaml` 只把端口映射到宿主 `127.0.0.1:6301`，避开源码版会顺延占用的 6101~6121 与 6201~6221；服务端原有的本机 Host 与来源检查不变，所以用局域网 IP 访问会被拒绝。不要把映射改为对外开放，远程访问需要先实现 [ADR 0007](adr/0007-邀请制多用户线上服务.md) 的认证。
+
+```bash
+# 只生成容器运行内容（dist/container），可直接 node dist/container/server.mjs 验证
+pnpm build:container
+
+# 构建镜像并在后台运行
+docker compose up -d --build
+```
+
+镜像在构建阶段按锁文件安装依赖并打包，运行阶段只包含 `dist/container`。`.dockerignore` 采用白名单，`.env`、`data/` 与 `.run/` 不进入构建上下文。容器读取进程环境中的 `PORT`、`DB_PATH` 与模型默认值，不读取 `.env` 文件。
+
 ## 构建桌面安装包
 
 推荐在目标系统和 CPU 架构对应的环境中构建并验证。生成其他平台的安装包，不代表已经验证了它在目标电脑上的运行：

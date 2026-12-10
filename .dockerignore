@@ -1,0 +1,11 @@
+# 只放行构建需要的文件，避免把 .env、数据库、日志等个人数据送进镜像构建上下文
+*
+!package.json
+!pnpm-lock.yaml
+!patches/
+!src/
+!scripts/
+!tsconfig.json
+!vite.config.ts
+!LICENSE
+!THIRD_PARTY_NOTICES.md

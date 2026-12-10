@@ -14,6 +14,8 @@ import { requestAllCheatsheetUpdates } from './cheatsheets';
 export interface RuntimeOptions {
   dbPath: string;
   port: number;
+  /** 监听地址，默认只监听本机；容器内需监听 0.0.0.0，由宿主端口映射限制访问范围 */
+  hostname?: string;
   migrationsFolder?: string;
   webRoot?: string;
   frontendUrl?: () => string | null;
@@ -53,7 +55,7 @@ export async function startRuntime(options: RuntimeOptions) {
 
   let listening;
   try {
-    listening = await listenWithFallback({ fetch: handleRequest, hostname: '127.0.0.1', port: options.port });
+    listening = await listenWithFallback({ fetch: handleRequest, hostname: options.hostname ?? '127.0.0.1', port: options.port });
   } catch (error) {
     logging.close();
     db.$client.close();

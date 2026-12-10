@@ -25,6 +25,7 @@
     "dist:desktop": "pnpm build:desktop && electron-builder --projectDir dist/desktop-app --config ../../electron-builder.yml --publish never",
     "desktop": "pnpm pack:desktop && electron dist/desktop-app",
     "smoke:desktop": "node scripts/smoke-desktop.mjs",
+    "build:container": "pnpm build:web && node scripts/build-container.mjs",
     "db:generate": "drizzle-kit generate",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

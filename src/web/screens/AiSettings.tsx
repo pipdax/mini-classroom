@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { type AiSettingsPatch, type AiSettingsView, type AiTestResult, api } from '../api';
+import { Icon } from '../components/Icon';
 import { Section } from '../components/SettingsSection';
 import { SelectField } from '../components/SelectField';
 import { ModelNameField } from '../components/ModelNameField';
@@ -81,9 +82,10 @@ function useAiForm(target: 'text' | 'image', patch: () => AiSettingsPatch, onSav
         </button>
       </div>
       {status && (
-        <p className={status.tone === 'neg' ? 'error-text' : status.tone === 'pos' ? 'small' : 'muted small'} role="status">
-          {status.text}
-        </p>
+        <div className={`ai-form-status ${status.tone || 'pending'}`} role={status.tone === 'neg' ? 'alert' : 'status'} aria-atomic="true">
+          <Icon name={status.tone === 'pos' ? 'check' : status.tone === 'neg' ? 'close' : 'refresh'} />
+          <p>{status.text}</p>
+        </div>
       )}
       {testImage && <img className="ai-test-image" src={testImage} alt="测试画出的图" />}
     </>

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { aiSettingsFromEnv, createAiSource, publicAiSettings, readAiSettings, writeAiSettings } from '../src/ai-settings';
 import { openDb } from '../src/store/db';
@@ -13,6 +13,8 @@ const ENV = {
   IMAGE_MODEL_NAME: 'gpt-image-2',
 };
 const SECRET = 'sk-saved-secret-9876';
+
+afterEach(() => vi.restoreAllMocks());
 
 describe('AI 模型配置：文本和画图分别配置，没保存过时用 .env', () => {
   it('.env 映射为默认配置；没有的项为空，不认识的供应商退回 OpenAI 兼容', () => {
@@ -89,6 +91,69 @@ describe('按当前配置提供模型：改完下一次调用就生效', () => {
 });
 
 describe('AI 配置接口', () => {
+  it.each([true, false])('严格输出为 %s 时，连接测试使用普通文本调用，保留模型配置且不保存', async (structuredOutputs) => {
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({
+      choices: [{ index: 0, message: { role: 'assistant', content: '连接正常' }, finish_reason: 'stop' }],
+    }));
+    const { call, db } = createHarness();
+    const before = readAiSettings(db, {});
+    const result = await call('POST', '/api/settings/ai/test', {
+      target: 'text',
+      patch: { text: { provider: 'openai-compatible', baseUrl: 'https://models.example.test/v1', model: 'prompt-only-model', apiKey: SECRET, reasoningEffort: 'high', structuredOutputs } },
+    });
+
+    expect(result.status).toBe(200);
+    expect(result.body).toMatchObject({ ok: true, message: '模型回复：连接正常' });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const payload = JSON.parse(fetch.mock.calls[0]![1]!.body as string);
+    expect(payload).toMatchObject({ model: 'prompt-only-model', reasoning_effort: 'high' });
+    expect(payload).not.toHaveProperty('response_format');
+    expect(new Headers(fetch.mock.calls[0]![1]!.headers).get('Authorization')).toBe(`Bearer ${SECRET}`);
+    expect(readAiSettings(db, {})).toEqual(before);
+    expect(JSON.stringify(result.body)).not.toContain(SECRET);
+  });
+
+  it.each([
+    ['  连接正常。\n', true],
+    ['“连接正常”', true],
+    ['测试结果：连接正常。', true],
+    ['{"reply":"连接正常"}', true],
+    ['{"message":"连接正常"}', true],
+    ['', false],
+    ['模型不可用', false],
+    ['{"reply":42}', false],
+  ])('连接测试只在最终回答中匹配“连接正常”：%j → %s', async (content, ok) => {
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({
+      choices: [{ index: 0, message: { role: 'assistant', content, reasoning_content: '我应该回答连接正常。' }, finish_reason: 'stop' }],
+    }));
+    const { call } = createHarness();
+    const result = await call('POST', '/api/settings/ai/test', {
+      target: 'text',
+      patch: { text: { provider: 'openai-compatible', baseUrl: 'https://models.example.test/v1', model: 'text-test-model' } },
+    });
+
+    expect(result.body).toMatchObject({
+      ok,
+      message: ok ? '模型回复：连接正常' : '接口已响应，但回复中未包含“连接正常”，请重试。',
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('接口错误内容中含有“连接正常”也不能通过测试', async () => {
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({
+      error: { message: '鉴权失败，无法完成连接正常测试', type: 'authentication_error' },
+    }, { status: 401 }));
+    const { call } = createHarness();
+    const result = await call('POST', '/api/settings/ai/test', {
+      target: 'text',
+      patch: { text: { provider: 'openai-compatible', baseUrl: 'https://models.example.test/v1', model: 'text-test-model' } },
+    });
+
+    expect(result.body.ok).toBe(false);
+    expect(result.body.message).toContain('鉴权失败');
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('读取不回传密钥；保存不合法时返回 400 和原因；保存后返回新配置', async () => {
     const { call } = createHarness();
     const saved = await call('PUT', '/api/settings/ai', { text: { provider: 'openai-compatible', baseUrl: 'http://localhost:8317/v1', model: 'gpt-5.6-sol', apiKey: SECRET } });

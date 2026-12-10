@@ -1,6 +1,6 @@
 import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 import { z } from 'zod';
-import { illustratorFromConfig, modelFromConfig } from '../ai/gateway';
+import { illustratorFromConfig, testTextConnection } from '../ai/gateway';
 import { listModels } from '../ai/model-list';
 import { type AiSettingsPatch, mergeAiSettings, publicAiSettings, readAiSettings, writeAiSettings } from '../ai-settings';
 import { CORE_FORMS, EXPLAIN_FORMS, FORM_INFO, QUESTION_FORMS, STAGE_QUESTION_FORMS } from '../domain/forms';
@@ -128,8 +128,8 @@ export function createPreferences({ db, env = process.env }: PreferencesDeps) {
   }
 
   /**
-   * 用表单里的配置（合并到已保存的配置上，不保存）真实调用一次模型，确认能用。
-   * 文本模型回一句话；画图模型画一张小图，大约要半分钟。
+   * 用表单里的配置（合并到已保存的配置上，不保存）真实调用模型，确认能收到回复。
+   * 文本模型只检查连接；画图模型画一张小图，大约要半分钟。
    */
   async function testAi(target: 'text' | 'image', patch: AiSettingsPatch): Promise<{ ok: boolean; message: string; seconds: number; image?: string }> {
     const started = Date.now();
@@ -137,13 +137,12 @@ export function createPreferences({ db, env = process.env }: PreferencesDeps) {
     try {
       const config = mergeAiSettings(readAiSettings(db, env), patch);
       if (target === 'text') {
-        const { reply } = await modelFromConfig(config.text).generate({
-          name: 'connection_test',
-          schema: z.object({ reply: z.string() }),
-          system: '你是连接测试助手。',
-          prompt: '请只回复"连接正常"四个字。',
-        });
-        return { ok: true, message: `模型回复：${reply}`, seconds: seconds() };
+        const ok = await testTextConnection(config.text);
+        return {
+          ok,
+          message: ok ? '模型回复：连接正常' : '接口已响应，但回复中未包含“连接正常”，请重试。',
+          seconds: seconds(),
+        };
       }
       const illustrator = illustratorFromConfig(config.image, config.text);
       if (!illustrator) return { ok: false, message: '还没有填写画图模型的模型名称', seconds: 0 };

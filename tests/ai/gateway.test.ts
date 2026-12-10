@@ -1,7 +1,7 @@
 import { MockLanguageModelV4 } from 'ai/test';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { AiOutputError, type TextModelConfig, createStructuredModel, illustratorFromConfig, modelFromConfig } from '../../src/ai/gateway';
+import { AiOutputError, type TextModelConfig, createStructuredModel, illustratorFromConfig, modelFromConfig, testTextConnection } from '../../src/ai/gateway';
 import { TOPIC_IMAGE } from '../fixtures/topic-image';
 
 /** 依次返回给定文本的 Mock 模型，并记录调用次数 */
@@ -28,6 +28,8 @@ function mockModel(texts: string[]) {
 const schema = z.object({ score: z.number() }).refine((v) => v.score >= 0, '分数不能为负');
 const request = { name: 'score', schema, system: '系统提示', prompt: '用户提示' };
 
+afterEach(() => vi.restoreAllMocks());
+
 describe('结构化生成网关', () => {
   it('输出合法时直接返回校验后的结果', async () => {
     const { model, calls } = mockModel(['{"score": 3}']);
@@ -44,6 +46,12 @@ describe('结构化生成网关', () => {
   it('输出不是 JSON 时同样重试', async () => {
     const { model } = mockModel(['好的，这是结果：score=3', '{"score": 3}']);
     await expect(createStructuredModel(model).generate(request)).resolves.toEqual({ score: 3 });
+  });
+
+  it.each(['连接正常', '{"message":"连接正常"}', '{"score":"连接正常"}'])('课程生成仍拒绝含连接测试通过字样的非法结构：%s', async (text) => {
+    const { model, calls } = mockModel([text]);
+    await expect(createStructuredModel(model).generate(request)).rejects.toBeInstanceOf(AiOutputError);
+    expect(calls()).toBe(3);
   });
 
   it('连续不合法达到上限后放弃，抛出 AiOutputError', async () => {
@@ -84,6 +92,61 @@ describe('按配置选择模型供应商（ADR 0005）', () => {
     expect(modelFromConfig(text({})).generate).toBeTypeOf('function');
     expect(modelFromConfig(text({ provider: 'anthropic', baseUrl: '', model: 'claude-sonnet-5-5', apiKey: 'k', reasoningEffort: 'high' })).generate).toBeTypeOf('function');
     expect(modelFromConfig(text({ provider: 'google', baseUrl: '', model: 'gemini-3-pro', apiKey: 'k', reasoningEffort: 'medium' })).generate).toBeTypeOf('function');
+  });
+
+  it.each(['openai-compatible', 'anthropic', 'google'] as const)('%s 的连接测试和课程生成共用配置，仅课程请求结构化输出', async (provider) => {
+    const config = text({
+      provider, baseUrl: 'https://models.example.test/v1', apiKey: 'test-key', reasoningEffort: 'high',
+      model: provider === 'anthropic' ? 'claude-sonnet-5-5' : provider === 'google' ? 'gemini-3-pro' : 'text-model',
+    });
+    const response = (content: string) => {
+      if (provider === 'anthropic') return Response.json({
+        type: 'message', content: [{ type: 'text', text: content }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 },
+      });
+      if (provider === 'google') return Response.json({
+        candidates: [{ content: { role: 'model', parts: [{ text: content }] }, finishReason: 'STOP' }],
+      });
+      return Response.json({
+        choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }],
+      });
+    };
+    const fetch = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(response('连接正常'))
+      .mockResolvedValueOnce(response('{"score":3}'));
+
+    await expect(testTextConnection(config)).resolves.toBe(true);
+    await expect(modelFromConfig(config).generate(request)).resolves.toEqual({ score: 3 });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    const [connection, course] = fetch.mock.calls.map(([, options]) => JSON.parse(options!.body as string));
+    for (const [url, options] of fetch.mock.calls) {
+      expect(String(url)).toContain(config.baseUrl);
+      const headers = new Headers(options!.headers);
+      if (provider === 'openai-compatible') {
+        expect(headers.get('Authorization')).toBe('Bearer test-key');
+      } else {
+        expect(headers.get(provider === 'anthropic' ? 'x-api-key' : 'x-goog-api-key')).toBe('test-key');
+      }
+      const payload = JSON.parse(options!.body as string);
+      if (provider === 'google') {
+        expect(String(url)).toContain(config.model);
+        expect(payload.generationConfig.thinkingConfig.thinkingLevel).toBe('high');
+      } else {
+        expect(payload.model).toBe(config.model);
+        expect(provider === 'anthropic' ? payload.output_config.effort : payload.reasoning_effort).toBe('high');
+      }
+    }
+    if (provider === 'openai-compatible') {
+      expect(connection).not.toHaveProperty('response_format');
+      expect(course.response_format.type).toBe('json_schema');
+    } else if (provider === 'anthropic') {
+      expect(connection.output_config).not.toHaveProperty('format');
+      expect(course.output_config.format.type).toBe('json_schema');
+    } else {
+      expect(connection.generationConfig).not.toHaveProperty('responseMimeType');
+      expect(connection.generationConfig).not.toHaveProperty('responseJsonSchema');
+      expect(course.generationConfig.responseMimeType).toBe('application/json');
+      expect(course.generationConfig.responseJsonSchema).toHaveProperty('properties.score');
+    }
   });
 
   it('不支持的供应商、缺少模型名、OpenAI 兼容缺少地址时说明原因', () => {

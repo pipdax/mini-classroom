@@ -73,15 +73,16 @@ async function localModel() {
   const server = createServer(async (request, response) => {
     const chunks: Buffer[] = [];
     for await (const chunk of request) chunks.push(Buffer.from(chunk));
-    const payload = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { model: string };
+    const payload = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { model: string; response_format?: unknown };
     requests.push({ model: payload.model, authorization: request.headers.authorization });
     markRequested();
     await waiting;
     if (response.destroyed) return;
     response.writeHead(200, { 'Content-Type': 'application/json' });
+    const content = payload.response_format ? JSON.stringify({ reply: '本机测试回复', brief: null }) : '连接正常';
     response.end(JSON.stringify({
       id: 'local-test', object: 'chat.completion', created: 1, model: 'local-test',
-      choices: [{ index: 0, message: { role: 'assistant', content: JSON.stringify({ reply: '本机测试回复', brief: null }) }, finish_reason: 'stop' }],
+      choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }],
       usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
     }));
   });
@@ -250,7 +251,7 @@ describe('安装版的独立本机服务', () => {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ target: 'text', patch: explicit ? {} : { text: { model: 'form-only-model', baseUrl: model.baseUrl } } }),
     });
-    expect(await unsavedTest.json()).toMatchObject({ ok: true, message: '模型回复：本机测试回复' });
+    expect(await unsavedTest.json()).toMatchObject({ ok: true, message: '模型回复：连接正常' });
     expect(model.requests).toEqual([{
       model: explicit ? 'runtime-model' : 'form-only-model', authorization: explicit ? 'Bearer runtime-secret-1234' : undefined,
     }]);
@@ -278,7 +279,7 @@ describe('安装版的独立本机服务', () => {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target: 'text' }),
     });
     expect(tested.status).toBe(200);
-    expect(await tested.json()).toMatchObject({ ok: true, message: '模型回复：本机测试回复' });
+    expect(await tested.json()).toMatchObject({ ok: true, message: '模型回复：连接正常' });
     expect(model.requests).toHaveLength(2);
     expect(model.requests[1]).toEqual({ model: 'user-saved-model', authorization: explicit ? 'Bearer runtime-secret-1234' : undefined });
     const currentAi = await (await fetch(`${runtime.url}/api/settings/ai`)).json();

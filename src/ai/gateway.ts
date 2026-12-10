@@ -95,6 +95,24 @@ export interface ImageModelConfig {
 
 /** 按配置构建文本模型；缺少必填项时抛出说明原因的错误 */
 export function modelFromConfig(config: TextModelConfig): StructuredModel {
+  const { model, providerOptions } = languageModelFromConfig(config);
+  return createStructuredModel(model, { providerOptions });
+}
+
+/** 普通文本连接测试：只检查最终回答，不要求课程所需的结构化输出。 */
+export async function testTextConnection(config: TextModelConfig): Promise<boolean> {
+  const { model, providerOptions } = languageModelFromConfig(config);
+  const { text } = await generateText({
+    model,
+    providerOptions,
+    system: '你是连接测试助手。',
+    prompt: '请只回复"连接正常"四个字。',
+  });
+  return /连接正常/u.test(text);
+}
+
+/** 课程生成与连接测试复用供应商、地址、密钥及推理配置。 */
+function languageModelFromConfig(config: TextModelConfig): { model: LanguageModel; providerOptions?: StructuredModelOptions['providerOptions'] } {
   const { provider, model: modelName, reasoningEffort: effort } = config;
   if (!modelName) throw new Error('还没有配置文本模型：请在设置页填写模型名称');
   const apiKey = config.apiKey || undefined;
@@ -104,21 +122,24 @@ export function modelFromConfig(config: TextModelConfig): StructuredModel {
     case 'openai-compatible': {
       if (!baseURL) throw new Error('OpenAI 兼容格式需要填写接口地址');
       const compatible = createOpenAICompatible({ name: 'main', baseURL, apiKey, supportsStructuredOutputs: config.structuredOutputs });
-      return createStructuredModel(compatible.chatModel(modelName), {
+      return {
+        model: compatible.chatModel(modelName),
         providerOptions: effort ? { main: { reasoningEffort: effort } } : undefined,
-      });
+      };
     }
     case 'anthropic': {
       const anthropic = createAnthropic({ baseURL, apiKey });
-      return createStructuredModel(anthropic(modelName), {
+      return {
+        model: anthropic(modelName),
         providerOptions: effort ? { anthropic: { effort } } : undefined,
-      });
+      };
     }
     case 'google': {
       const google = createGoogle({ baseURL, apiKey });
-      return createStructuredModel(google(modelName), {
+      return {
+        model: google(modelName),
         providerOptions: effort ? { google: { thinkingConfig: { thinkingLevel: googleThinkingLevel(effort) } } } : undefined,
-      });
+      };
     }
     default:
       throw new Error(`不支持的模型供应商：${provider as string}（可选：${PROVIDERS.join('、')}）`);

@@ -517,6 +517,11 @@ pre, code { font-family: var(--font-code); }
 @keyframes illustration-spin { to { transform: rotate(360deg); } }
 
 /* ---------- 设置 ---------- */
+.ai-form-status { display: flex; align-items: flex-start; gap: 10px; min-width: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-inner); background: var(--surface); color: var(--muted); line-height: 22px; }
+.ai-form-status.pos { background: var(--pill-positive-bg); border-color: var(--positive-border); color: var(--pill-positive-ink); }
+.ai-form-status.neg { background: var(--pill-negative-bg); border-color: color-mix(in srgb, var(--negative) 22%, var(--pill-negative-bg)); color: var(--pill-negative-ink); }
+.ai-form-status > svg { flex: none; width: 18px; height: 18px; margin-top: 2px; }
+.ai-form-status > p { min-width: 0; overflow-wrap: anywhere; }
 .ai-test-image { width: 160px; height: 160px; border-radius: 10px; border: 1px solid var(--border); object-fit: cover; }
 .personalization-tabs { display: flex; gap: 24px; border-bottom: 1px solid var(--border); }
 .personalization-tabs button { border: 0; border-bottom: 2px solid transparent; padding: 10px 2px 12px; background: transparent; color: var(--muted); cursor: pointer; }

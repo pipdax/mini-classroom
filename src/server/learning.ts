@@ -30,6 +30,8 @@ import { fillPool } from '../jobs/fill-pool';
 import { contextOf, generateItem, saveGeneratedItem } from '../jobs/generate-item';
 import { enqueue } from '../jobs/queue';
 import { type Settings, type UserSettings, readState, writeState } from '../settings';
+import { describeLogError } from '../logging';
+import type { LogWriter } from '../shared/logging';
 import { type Grade, type LessonContent, type Question, isOpenQuestion } from '../shared/content';
 import { sameContentGuidance } from '../shared/content-guidance';
 import { requestCheatsheetUpdate } from './cheatsheets';
@@ -68,6 +70,7 @@ import {
 export { type Answer, LearningError } from './views';
 
 export interface LearningDeps {
+  log?: LogWriter;
   db: Db;
   model: StructuredModel;
   /** 每次读取最新设置：设置页改动后立即生效 */
@@ -92,7 +95,7 @@ export interface NextSessionOptions {
 const LAST_REVISIT_KEY = 'last_topic_revisit';
 
 /** 学习流程：学习主题、开始一节、作答、自评、申诉、结束、主题回访。 */
-export function createLearning({ db, model, settings: currentSettings, illustrator }: LearningDeps) {
+export function createLearning({ db, model, settings: currentSettings, illustrator, log }: LearningDeps) {
   /** 当前配置了画图模型时，讲解可以配插画 */
   const illustrationsOn = () => illustrator?.() !== undefined;
   const regeneratingItems = new Set<string>();
@@ -157,7 +160,7 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
     let states = loadStates(db);
     let picked = pickFromPool(now, points, states, mobile, settings).items;
     if (picked.length === 0 && options.fresh) {
-      await fillPool({ db, model, settings: currentSettings, clock: () => now, illustrations: illustrationsOn() }, now);
+      await fillPool({ db, model, settings: currentSettings, clock: () => now, illustrations: illustrationsOn(), log }, now);
       picked = pickFromPool(now, loadPoints(db), loadStates(db), mobile, settings).items;
     }
     if (picked.length === 0) return { ...empty, preparing: hasPendingWork() };
@@ -689,7 +692,7 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
       if (!currentPointIds.has(item.knowledgePointId)) return item;
       const result = results[i]!;
       if (result.status === 'rejected') {
-        console.warn(`按补充说明生成失败，沿用原内容（${item.kind} / ${item.knowledgePointId}）：${String(result.reason)}`);
+        log?.({ level: 'warn', source: 'ai', message: `按补充说明生成失败，沿用原内容 · ${describeLogError(result.reason)}` }, now);
         return item;
       }
       const id = db.transaction((tx) => {

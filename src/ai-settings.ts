@@ -1,5 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
+import { describeLogError } from './logging';
+import type { LogWriter } from './shared/logging';
 import {
   type ImageModelConfig,
   type Illustrator,
@@ -118,7 +120,7 @@ function keyHint(key: string): string | null {
  * 按当前配置提供模型：每次调用时读取最新配置，配置变了才重新构建。
  * 业务代码拿到的 model 和 illustrator 不变，设置页改完下一次调用就生效。
  */
-export function createAiSource(db: Executor, env: NodeJS.ProcessEnv = process.env) {
+export function createAiSource(db: Executor, env: NodeJS.ProcessEnv = process.env, log?: LogWriter) {
   let text: { key: string; model: StructuredModel } | undefined;
   let image: { key: string; illustrator: Illustrator | undefined } | undefined;
 
@@ -137,7 +139,7 @@ export function createAiSource(db: Executor, env: NodeJS.ProcessEnv = process.en
         image = { key, illustrator: illustratorFromConfig(config.image, config.text) };
       } catch (error) {
         // .env 里的画图配置不完整：当作没配置，讲解只用代码画的图
-        console.warn(`画图模型配置不完整，暂不画插画：${(error as Error).message}`);
+        log?.({ level: 'warn', source: 'ai', message: `画图模型配置不完整，暂不画插画 · ${describeLogError(error)}` });
         image = { key, illustrator: undefined };
       }
     }
@@ -146,7 +148,17 @@ export function createAiSource(db: Executor, env: NodeJS.ProcessEnv = process.en
 
   const model: StructuredModel = {
     async generate<T>(request: StructuredRequest<T>): Promise<T> {
-      return textModel().generate(request);
+      const started = performance.now();
+      const task = /^[a-z0-9_]{1,80}$/i.test(request.name) ? request.name : '内容生成';
+      log?.({ level: 'debug', source: 'ai', message: `开始调用文本模型 · ${task}` });
+      try {
+        const result = await textModel().generate(request);
+        log?.({ level: 'info', source: 'ai', message: `文本模型调用完成 · ${task} · ${Math.round(performance.now() - started)} ms` });
+        return result;
+      } catch (error) {
+        log?.({ level: 'error', source: 'ai', message: `文本模型调用失败 · ${task} · ${describeLogError(error)}` });
+        throw error;
+      }
     },
   };
 

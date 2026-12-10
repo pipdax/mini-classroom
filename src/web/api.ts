@@ -6,6 +6,7 @@ import type { Answer } from '../server/views';
 import type { TopicInput } from '../shared/topic-planning';
 import type { TopicCheatsheet, TopicCheatsheetSummary } from '../shared/cheatsheets';
 import type { TopicPackage, TopicPackagePreview } from '../shared/topic-package';
+import type { LogLevel, LogPreview, LoggingSettings } from '../shared/logging';
 
 /** 经 JSON 传输后的形状：Date 变成 ISO 字符串，其余结构不变 */
 export type Jsonify<T> = T extends Date ? string : T extends object ? { [K in keyof T]: Jsonify<T[K]> } : T;
@@ -173,6 +174,9 @@ export const api = {
   onboarding: () => request<ReturnType<Preferences['getOnboarding']>>('GET', '/api/onboarding'),
   dismissOnboarding: () => request<ReturnType<Preferences['dismissOnboarding']>>('POST', '/api/onboarding/dismiss'),
   settings: () => request<SettingsView>('GET', '/api/settings'),
+  loggingSettings: () => request<LoggingSettings>('GET', '/api/settings/logging'),
+  saveLoggingSettings: (patch: Partial<LoggingSettings>) => request<LoggingSettings>('PUT', '/api/settings/logging', patch),
+  logs: (level?: LogLevel) => request<LogPreview>('GET', `/api/logs?${query({ level })}`),
   saveSettings: (patch: Partial<UserSettings>, options: SettingsSaveOptions = {}) => request<UserSettings>('PUT', '/api/settings', { ...patch, ...options }),
   aiSettings: () => request<AiSettingsView>('GET', '/api/settings/ai'),
   saveAiSettings: (patch: AiSettingsPatch) => request<AiSettingsView>('PUT', '/api/settings/ai', patch),

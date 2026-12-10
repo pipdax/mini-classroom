@@ -6,6 +6,8 @@ import { ILLUSTRATION_SIZE } from '../ai/illustration-style';
 import { UNLEARNED } from '../domain/memory';
 import { chooseProbePoints } from '../domain/placement';
 import type { Settings } from '../settings';
+import { describeLogError } from '../logging';
+import type { LogWriter } from '../shared/logging';
 import type { Db } from '../store/db';
 import {
   addPoints,
@@ -28,6 +30,7 @@ import type { JobHandlers } from './worker';
 import { createCheatsheetHandler } from '../server/cheatsheets';
 
 export interface HandlerDeps {
+  log?: LogWriter;
   db: Db;
   model: StructuredModel;
   clock: () => Date;
@@ -59,7 +62,7 @@ export interface IllustrationPayload {
 }
 
 export function createHandlers(deps: HandlerDeps): JobHandlers {
-  const { db, model, clock, illustrator } = deps;
+  const { db, model, clock, illustrator, log } = deps;
 
   return {
     generate_graph: {
@@ -76,6 +79,7 @@ export function createHandlers(deps: HandlerDeps): JobHandlers {
         } catch (error) {
           // 结构始终不合法时重试也没意义，直接判定失败；网络等错误交给队列重试
           if (error instanceof AiOutputError) {
+            log?.({ level: 'error', source: 'jobs', message: `知识图谱生成失败 · ${describeLogError(error)}` }, clock());
             markGraphFailed(db, topicId);
             return;
           }
@@ -91,7 +95,7 @@ export function createHandlers(deps: HandlerDeps): JobHandlers {
     fill_pool: {
       async run(payload) {
         const now = (payload as FillPoolPayload).now ? new Date((payload as FillPoolPayload).now!) : clock();
-        const { retryable } = await fillPool({ db, model, settings: deps.settings, clock, illustrations: illustrator?.() !== undefined }, now);
+        const { retryable } = await fillPool({ db, model, settings: deps.settings, clock, illustrations: illustrator?.() !== undefined, log }, now);
         if (retryable !== undefined) throw retryable;
       },
     },
@@ -127,6 +131,7 @@ export function createHandlers(deps: HandlerDeps): JobHandlers {
           });
         } catch (error) {
           if (error instanceof AiOutputError) {
+            log?.({ level: 'error', source: 'jobs', message: `摸底题目生成失败 · ${describeLogError(error)}` }, clock());
             failPlacement(topicId);
             return;
           }
@@ -159,7 +164,7 @@ export function createHandlers(deps: HandlerDeps): JobHandlers {
         } catch (error) {
           // 结构始终不合法：放弃拆解，知识点照常按原方式教
           if (!(error instanceof AiOutputError)) throw error;
-          console.warn(`拆解失败（${point.title}）：${error.message}`);
+          log?.({ level: 'warn', source: 'jobs', message: `知识点拆解失败，将沿用原内容 · ${describeLogError(error)}` }, clock());
         }
         markDecomposed(db, knowledgePointId, clock());
         enqueue(db, 'fill_pool', {} satisfies FillPoolPayload, clock(), { dedupe: true });
@@ -170,7 +175,7 @@ export function createHandlers(deps: HandlerDeps): JobHandlers {
 
     classify_domains: {
       async run() {
-        await classifyPending({ db, model, clock });
+        await classifyPending({ db, model, clock, log });
       },
     },
 

@@ -1,4 +1,6 @@
 import type { Db } from '../store/db';
+import { describeLogError } from '../logging';
+import type { LogWriter } from '../shared/logging';
 import { type JobType, claimNext, complete, resetRunning, retryOrFail } from './queue';
 
 export interface JobHandler {
@@ -10,7 +12,7 @@ export interface JobHandler {
 export type JobHandlers = Record<JobType, JobHandler>;
 
 /** 进程内的后台任务执行器：一次只执行一个任务。 */
-export function createWorker(db: Db, handlers: JobHandlers, clock: () => Date) {
+export function createWorker(db: Db, handlers: JobHandlers, clock: () => Date, log?: LogWriter) {
   let timer: NodeJS.Timeout | undefined;
   let activeRun: Promise<void> | undefined;
   let stopped = false;
@@ -20,12 +22,16 @@ export function createWorker(db: Db, handlers: JobHandlers, clock: () => Date) {
     const job = claimNext(db, clock());
     if (!job) return false;
     const handler = handlers[job.type];
+    const started = performance.now();
+    log?.({ level: 'debug', source: 'jobs', message: `开始后台任务 ${job.type}（第 ${job.tries} 次尝试）` }, clock());
     try {
       await handler.run(job.payload);
       complete(db, job.id, clock());
+      log?.({ level: 'info', source: 'jobs', message: `后台任务 ${job.type} 执行结束 · ${Math.round(performance.now() - started)} ms` }, clock());
     } catch (error) {
-      console.error(`后台任务 ${job.type}#${job.id} 第 ${job.tries} 次执行失败：`, error);
-      if (retryOrFail(db, job, error, clock()) === 'failed') handler.onGiveUp?.(job.payload, error);
+      const failed = retryOrFail(db, job, error, clock()) === 'failed';
+      log?.({ level: failed ? 'error' : 'warn', source: 'jobs', message: `后台任务 ${job.type} 第 ${job.tries} 次执行失败，${failed ? '已停止重试' : '将重试'} · ${describeLogError(error)}` }, clock());
+      if (failed) handler.onGiveUp?.(job.payload, error);
     }
     return true;
   }
@@ -46,7 +52,7 @@ export function createWorker(db: Db, handlers: JobHandlers, clock: () => Date) {
       try {
         await activeRun;
       } catch (error) {
-        console.error('后台任务执行器失败：', error);
+        log?.({ level: 'error', source: 'jobs', message: `后台任务执行器失败 · ${describeLogError(error)}` }, clock());
       } finally {
         activeRun = undefined;
       }

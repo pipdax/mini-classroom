@@ -157,6 +157,43 @@ describe('安装版的独立本机服务', () => {
     expect(response.settings.sessionMinutes).toBe(17);
   });
 
+  it('日志与偏好跨服务重启保留，关闭日志后不再新增记录', async () => {
+    const { runtime, options } = await setup();
+    const configure = (url: string, enabled: boolean) => fetch(`${url}/api/settings/logging`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled, level: 'warn' }),
+    });
+    const invalidRequest = (url: string) => fetch(`${url}/api/topics`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: '' }),
+    });
+    expect((await configure(runtime.url, true)).status).toBe(200);
+    expect((await invalidRequest(runtime.url)).status).toBe(400);
+    const recorded = await (await fetch(`${runtime.url}/api/logs?level=warn`)).json();
+    expect(recorded.entries).toHaveLength(1);
+    await runtime.stop();
+    const restarted = await startRuntime(options);
+    runtimes.push(restarted);
+    expect(await (await fetch(`${restarted.url}/api/settings/logging`)).json()).toEqual({ enabled: true, level: 'warn' });
+    expect(await (await fetch(`${restarted.url}/api/logs?level=warn`)).json()).toEqual(recorded);
+    await configure(restarted.url, false);
+    await invalidRequest(restarted.url);
+    expect(await (await fetch(`${restarted.url}/api/logs?level=warn`)).json()).toEqual(recorded);
+  });
+
+  it('同时提供页面时仍记录实际接口，预览和健康检查不生成日志', async () => {
+    const { runtime } = await setup();
+    await fetch(`${runtime.url}/api/settings/logging`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: true, level: 'debug' }),
+    });
+    await fetch(`${runtime.url}/api/topics`);
+    const recorded = await (await fetch(`${runtime.url}/api/logs`)).json();
+    expect(recorded.entries.some((entry: { message: string }) => entry.message.startsWith('GET /api/topics → 200'))).toBe(true);
+    await fetch(`${runtime.url}/api/health`);
+    await fetch(`${runtime.url}/api/settings/logging`);
+    for (let index = 0; index < 3; index++) {
+      expect(await (await fetch(`${runtime.url}/api/logs`)).json()).toEqual(recorded);
+    }
+  });
+
   it('教程状态保存在学习数据中，服务重启后不受浏览器地址变化影响', async () => {
     const { runtime, options } = await setup();
     expect(await (await fetch(`${runtime.url}/api/onboarding`)).json()).toEqual({ seen: false });

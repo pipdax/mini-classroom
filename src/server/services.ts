@@ -1,6 +1,7 @@
 import type { Illustrator, StructuredModel } from '../ai/gateway';
 import type { Settings } from '../settings';
 import type { Db } from '../store/db';
+import { createLogging, type Logging } from '../logging';
 import { createAsking } from './asking';
 import { createBackups } from './backups';
 import { createCheatsheets } from './cheatsheets';
@@ -24,17 +25,21 @@ export interface ServiceDeps {
   env?: NodeJS.ProcessEnv;
   /** 安装版提供打包后的数据迁移目录，备份校验复用同一份版本结构。 */
   migrationsFolder?: string;
+  logging?: Logging;
 }
 
 /** 接口层用到的全部业务模块 */
 export function createServices(deps: ServiceDeps) {
+  const logging = deps.logging ?? createLogging(deps.db);
+  const loggedDeps = { ...deps, log: logging.write };
   return {
-    learning: createLearning(deps),
+    logging,
+    learning: createLearning(loggedDeps),
     topicPlanning: createTopicPlanning(deps),
     knowledge: createKnowledge(deps),
     domains: createDomains(deps),
     placement: createPlacement(deps),
-    preferences: createPreferences(deps),
+    preferences: createPreferences(loggedDeps),
     asking: createAsking(deps),
     illustrations: createIllustrations(deps),
     cheatsheets: createCheatsheets(deps),

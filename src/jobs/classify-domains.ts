@@ -4,6 +4,8 @@ import { AiOutputError, type StructuredModel } from '../ai/gateway';
 import { classifyDomains } from '../ai/generators';
 import { planClassification } from '../domain/classification';
 import type { Db, Executor } from '../store/db';
+import { describeLogError } from '../logging';
+import type { LogWriter } from '../shared/logging';
 import { loadPoints } from '../store/repo';
 import { domains, existingKnowledge, knowledgePoints, topics } from '../store/schema';
 import { enqueue } from './queue';
@@ -46,8 +48,8 @@ export function pendingClassification(db: Executor): Pending[] {
  * 把所有还没有领域的内容分批归类。每批都带上最新的领域树，后一批能复用前一批新建的领域。
  * 模型始终给不出合法结果的一批留在“未归类”，下次触发时再试；网络等错误抛出，交给任务队列重试。
  */
-export async function classifyPending(deps: { db: Db; model: StructuredModel; clock: () => Date }): Promise<void> {
-  const { db, model, clock } = deps;
+export async function classifyPending(deps: { db: Db; model: StructuredModel; clock: () => Date; log?: LogWriter }): Promise<void> {
+  const { db, model, clock, log } = deps;
   const skipped = new Set<string>();
   for (;;) {
     const batch = pendingClassification(db)
@@ -66,7 +68,7 @@ export async function classifyPending(deps: { db: Db; model: StructuredModel; cl
       });
     } catch (error) {
       if (!(error instanceof AiOutputError)) throw error;
-      console.warn(`领域归类失败，${batch.length} 项暂留未归类：${error.message}`);
+      log?.({ level: 'warn', source: 'jobs', message: `领域归类失败，${batch.length} 项暂留未归类 · ${describeLogError(error)}` }, clock());
       for (const item of batch) skipped.add(item.id);
       continue;
     }

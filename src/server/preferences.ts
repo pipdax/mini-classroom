@@ -1,5 +1,7 @@
 import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 import { z } from 'zod';
+import { describeLogError } from '../logging';
+import type { LogWriter } from '../shared/logging';
 import { illustratorFromConfig, testTextConnection } from '../ai/gateway';
 import { listModels } from '../ai/model-list';
 import { type AiSettingsPatch, mergeAiSettings, publicAiSettings, readAiSettings, writeAiSettings } from '../ai-settings';
@@ -13,6 +15,7 @@ import { knowledgePoints, sessions, topics } from '../store/schema';
 import { dayFormatter, timeFormatter } from './views';
 
 export interface PreferencesDeps {
+  log?: LogWriter;
   db: Db;
   env?: NodeJS.ProcessEnv;
 }
@@ -23,7 +26,7 @@ const SLOT_LEAD_MINUTES = 60;
 const STAGE_LABELS = { understand: '理解（讲解后的小题）', recall: '回忆', apply: '应用', retain: '保持' } as const;
 
 /** 设置与今天的学习安排（提醒时段、每日节数上限） */
-export function createPreferences({ db, env = process.env }: PreferencesDeps) {
+export function createPreferences({ db, env = process.env, log }: PreferencesDeps) {
   /** 教程状态跟随应用数据保存，桌面端更换端口后仍能识别已经看过的用户。 */
   function getOnboarding() {
     return { seen: readState<boolean>(db, 'onboarding_seen') === true };
@@ -133,11 +136,14 @@ export function createPreferences({ db, env = process.env }: PreferencesDeps) {
    */
   async function testAi(target: 'text' | 'image', patch: AiSettingsPatch): Promise<{ ok: boolean; message: string; seconds: number; image?: string }> {
     const started = Date.now();
+    const label = target === 'text' ? '文本' : '画图';
+    log?.({ level: 'debug', source: 'ai', message: `开始测试${label}模型连接` });
     const seconds = () => Math.round((Date.now() - started) / 100) / 10;
     try {
       const config = mergeAiSettings(readAiSettings(db, env), patch);
       if (target === 'text') {
         const ok = await testTextConnection(config.text);
+        log?.({ level: ok ? 'info' : 'warn', source: 'ai', message: `文本模型连接测试${ok ? '成功' : '未获得预期回复'} · ${seconds()} 秒` });
         return {
           ok,
           message: ok ? '模型回复：连接正常' : '接口已响应，但回复中未包含“连接正常”，请重试。',
@@ -145,10 +151,15 @@ export function createPreferences({ db, env = process.env }: PreferencesDeps) {
         };
       }
       const illustrator = illustratorFromConfig(config.image, config.text);
-      if (!illustrator) return { ok: false, message: '还没有填写画图模型的模型名称', seconds: 0 };
+      if (!illustrator) {
+        log?.({ level: 'warn', source: 'ai', message: '画图模型连接测试失败：未填写模型名称' });
+        return { ok: false, message: '还没有填写画图模型的模型名称', seconds: 0 };
+      }
       const image = await illustrator.draw({ prompt: TEST_IMAGE_PROMPT, size: '1024x1024' });
+      log?.({ level: 'info', source: 'ai', message: `画图模型连接测试成功 · ${seconds()} 秒` });
       return { ok: true, message: '画图正常', seconds: seconds(), image: `data:${image.mediaType};base64,${Buffer.from(image.data).toString('base64')}` };
     } catch (error) {
+      log?.({ level: 'error', source: 'ai', message: `${label}模型连接测试失败 · ${describeLogError(error)}` });
       const message = error instanceof z.ZodError ? error.issues.map((i) => i.message).join('；') : (error as Error).message;
       return { ok: false, message, seconds: seconds() };
     }

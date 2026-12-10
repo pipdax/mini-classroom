@@ -19,8 +19,8 @@ export function createHarness(options: FakeModelOptions & { illustrator?: Illust
   const settings = settingsSource(db, {});
   let currentTime = DAY1;
   const clock = () => currentTime;
-  const worker = createWorker(db, createHandlers({ db, model, clock, settings, illustrator: () => illustrator }), clock);
   const services = createServices({ db, model, settings, illustrator: () => illustrator });
+  const worker = createWorker(db, createHandlers({ db, model, clock, settings, illustrator: () => illustrator, log: services.logging.write }), clock, services.logging.write);
   const app = createApp({ services, clock });
 
   async function call<T = any>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown, now: Date = DAY1) {

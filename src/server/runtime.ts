@@ -4,6 +4,7 @@ import { pendingClassification, requestClassification } from '../jobs/classify-d
 import { enqueue } from '../jobs/queue';
 import { createWorker } from '../jobs/worker';
 import { settingsSource } from '../settings';
+import { createLogging } from '../logging';
 import { openDb } from '../store/db';
 import { createApp } from './app';
 import { listenWithFallback } from './listen';
@@ -32,11 +33,12 @@ export async function startRuntime(options: RuntimeOptions) {
   const clock = () => new Date();
   const db = openDb(options.dbPath, options.migrationsFolder);
   const env = options.env ?? process.env;
-  const { model, illustrator } = createAiSource(db, env);
+  const logging = createLogging(db, options.dbPath === ':memory:' ? ':memory:' : `${options.dbPath}.logs.sqlite`);
+  const { model, illustrator } = createAiSource(db, env, logging.write);
   const settings = settingsSource(db, env);
-  const worker = createWorker(db, createHandlers({ db, model, clock, settings, illustrator }), clock);
+  const worker = createWorker(db, createHandlers({ db, model, clock, settings, illustrator, log: logging.write }), clock, logging.write);
   const application = createApp({
-    services: createServices({ db, model, settings, illustrator, env, migrationsFolder: options.migrationsFolder }),
+    services: createServices({ db, model, settings, illustrator, env, migrationsFolder: options.migrationsFolder, logging }),
     clock,
     frontendUrl: options.frontendUrl,
     webRoot: options.webRoot,
@@ -53,10 +55,12 @@ export async function startRuntime(options: RuntimeOptions) {
   try {
     listening = await listenWithFallback({ fetch: handleRequest, hostname: '127.0.0.1', port: options.port });
   } catch (error) {
+    logging.close();
     db.$client.close();
     throw error;
   }
   const { server, port } = listening;
+  logging.write({ level: 'info', source: 'app', message: '微课堂服务已启动' }, clock());
   // 每小时补池；还有未归类的内容时（含升级后首次启动的补归类、上次失败的）顺带重新归类
   const refreshPool = () => {
     enqueue(db, 'fill_pool', {}, clock(), { dedupe: true });
@@ -79,6 +83,8 @@ export async function startRuntime(options: RuntimeOptions) {
       // 连接断开不等于模型回复已落库；停止接收请求后等所有业务调用完成。
       await closed;
       const settled = await Promise.allSettled([idle, ...activeRequests]);
+      logging.write({ level: 'info', source: 'app', message: '微课堂服务已停止' }, clock());
+      logging.close();
       db.$client.close();
       const failure = settled.find((result) => result.status === 'rejected');
       if (failure?.status === 'rejected') throw failure.reason;

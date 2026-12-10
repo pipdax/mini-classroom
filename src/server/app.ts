@@ -1,9 +1,12 @@
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import { matchedRoutes } from 'hono/route';
 import { z } from 'zod';
 import { AiSettingsPatchSchema } from '../ai-settings';
 import { UserSettingsSchema } from '../settings';
+import { describeLogError } from '../logging';
+import { LOG_LEVELS, LoggingSettingsSchema, type LogLevel } from '../shared/logging';
 import { REVIEW_INTENSITIES } from '../domain/review';
 import { TopicTextSchema } from '../shared/topic-planning';
 import { MAX_TOPIC_REQUEST_BYTES, TopicImagesSchema } from '../shared/topic-images';
@@ -95,9 +98,25 @@ const AiConnectionBody = z.object({ target: z.enum(['text', 'image']), patch: Ai
 
 /** 组装 HTTP 应用；依赖由调用方注入，便于测试。 */
 export function createApp({ services, clock, frontendUrl, webRoot }: AppDeps) {
-  const { learning, topicPlanning, knowledge, domains, placement, preferences, asking, illustrations, cheatsheets, topicPackages, backups } = services;
+  const { learning, topicPlanning, knowledge, domains, placement, preferences, asking, illustrations, cheatsheets, topicPackages, backups, logging } = services;
   const app = new Hono();
   let activeWrites = 0;
+
+  app.use('/api/*', async (c, next) => {
+    const started = performance.now();
+    await next();
+    // 安装版还有末尾的静态资源通配路由，应选中实际接口的路由模板。
+    const path = matchedRoutes(c).find(route => route.method === c.req.method)?.path ?? '/api/*';
+    const status = c.res.status;
+    if (status < 400 && ['/api/logs', '/api/settings/logging', '/api/health'].includes(path)) return;
+    let level: LogLevel = 'info';
+    if (status >= 500) level = 'error';
+    else if (status >= 400) level = 'warn';
+    else if (c.req.method === 'GET') level = 'debug';
+    const method = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].includes(c.req.method) ? c.req.method : 'OTHER';
+    // 只记录路由模板和状态，不记录路径参数、查询串、请求头或正文。
+    logging.write({ level, source: 'http', message: `${method} ${path} → ${status} · ${Math.round(performance.now() - started)} ms${c.error ? ` · ${describeLogError(c.error)}` : ''}` }, clock());
+  });
 
   // 只监听本机仍会收到恶意网页的请求；同时限制 Host、来源和浏览器跨站访问。
   app.use('*', async (c, next) => {
@@ -145,7 +164,6 @@ export function createApp({ services, clock, frontendUrl, webRoot }: AppDeps) {
   app.onError((error, c) => {
     if (error instanceof LearningError) return c.json({ error: error.message }, error.status);
     if (error instanceof z.ZodError) return c.json({ error: error.issues.map((i) => i.message).join('；') }, 400);
-    console.error(error);
     return c.json({ error: '服务内部错误' }, 500);
   });
 
@@ -325,6 +343,16 @@ export function createApp({ services, clock, frontendUrl, webRoot }: AppDeps) {
 
   // ---------- 设置与今天的安排 ----------
 
+  app.get('/api/settings/logging', c => c.json(logging.getSettings()));
+  app.put('/api/settings/logging', async c => c.json(logging.updateSettings(await body(c, LoggingSettingsSchema.partial().strict()), clock())));
+  app.get('/api/logs', c => {
+    const { level } = z.object({ level: z.enum(LOG_LEVELS).optional() }).parse(c.req.query());
+    try {
+      return c.json(logging.preview(level));
+    } catch {
+      return c.json({ error: '日志读取失败，请检查本机存储空间和数据目录权限后重试。' }, 503);
+    }
+  });
   app.get('/api/onboarding', (c) => c.json(preferences.getOnboarding()));
   app.post('/api/onboarding/dismiss', (c) => c.json(preferences.dismissOnboarding(clock())));
   app.get('/api/settings', (c) => c.json(preferences.getSettings()));

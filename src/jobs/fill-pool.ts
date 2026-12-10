@@ -5,6 +5,8 @@ import { isQuestionFormEnabled } from '../domain/forms';
 import { UNLEARNED } from '../domain/memory';
 import { planPool } from '../domain/plan-pool';
 import type { Settings } from '../settings';
+import { describeLogError } from '../logging';
+import type { LogWriter } from '../shared/logging';
 import type { ReviewIntensity } from '../domain/review';
 import type { LessonContent } from '../shared/content';
 import { sameContentGuidance } from '../shared/content-guidance';
@@ -20,6 +22,7 @@ export const POOL_HORIZON_MS = 48 * 3600 * 1000;
 const SESSIONS_AHEAD = 2;
 
 export interface FillPoolDeps {
+  log?: LogWriter;
   db: Db;
   model: StructuredModel;
   settings: () => Settings;
@@ -33,7 +36,7 @@ export interface FillPoolDeps {
  * 单项内容结构始终不合法时丢弃这一项；其他错误（如网络）返回给调用方决定是否重试，
  * 已生成的内容已入池，重试时只补缺少的部分。
  */
-export async function fillPool({ db, model, settings, clock, illustrations }: FillPoolDeps, now: Date): Promise<{ generated: number; retryable: unknown }> {
+export async function fillPool({ db, model, settings, clock, illustrations, log }: FillPoolDeps, now: Date): Promise<{ generated: number; retryable: unknown }> {
   const generationSettings = settings();
   const settingsCurrent = (topicIntensity: ReviewIntensity | null | undefined, questionForm: string) => {
     const current = settings();
@@ -107,7 +110,7 @@ export async function fillPool({ db, model, settings, clock, illustrations }: Fi
   results.forEach((result, i) => {
     if (result.status === 'fulfilled') return;
     if (result.reason instanceof AiOutputError) {
-      console.warn(`丢弃一项候选内容（${needs[i]!.kind} / ${needs[i]!.knowledgePointId}）：${result.reason.message}`);
+      log?.({ level: 'warn', source: 'jobs', message: `一项${needs[i]!.kind === 'lesson' ? '讲解' : '复习'}内容生成失败，已跳过 · ${describeLogError(result.reason)}` }, clock());
     } else {
       retryable ??= result.reason;
     }

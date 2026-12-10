@@ -119,13 +119,20 @@ export function createLogging(db: Executor, path = ':memory:') {
     return { entries, matched: matched.value, retained: retained.value };
   }
 
+  /** 清除所有级别的已保存日志，保留记录开关和级别，后续事件仍按偏好记录。 */
+  function clear(): { deleted: number } {
+    const deleted = storage().prepare('DELETE FROM logs').run().changes;
+    writeError = '';
+    return { deleted };
+  }
+
   function close(): void {
     closed = true;
     store?.close();
     store = undefined;
   }
 
-  return { getSettings: () => readLoggingSettings(db), updateSettings, preview, write, close };
+  return { getSettings: () => readLoggingSettings(db), updateSettings, preview, clear, write, close };
 }
 
 export type Logging = ReturnType<typeof createLogging>;

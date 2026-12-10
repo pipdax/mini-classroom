@@ -353,6 +353,13 @@ export function createApp({ services, clock, frontendUrl, webRoot }: AppDeps) {
       return c.json({ error: '日志读取失败，请检查本机存储空间和数据目录权限后重试。' }, 503);
     }
   });
+  app.delete('/api/logs', c => {
+    try {
+      return c.json(logging.clear());
+    } catch {
+      return c.json({ error: '日志清除失败，请检查本机存储空间和数据目录权限后重试。' }, 503);
+    }
+  });
   app.get('/api/onboarding', (c) => c.json(preferences.getOnboarding()));
   app.post('/api/onboarding/dismiss', (c) => c.json(preferences.dismissOnboarding(clock())));
   app.get('/api/settings', (c) => c.json(preferences.getSettings()));

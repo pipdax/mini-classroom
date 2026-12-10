@@ -30,21 +30,41 @@ export function LoggingSettings() {
 /** 开关和最低记录级别分别保存，避免影响模型或学习偏好。 */
 export function LoggingControls({ settings, onSaved }: { settings: Settings; onSaved: (value: Settings) => void }) {
   const [saving, setSaving] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [clearRevision, setClearRevision] = useState(0);
   const [error, setError] = useState('');
-  const [saved, setSaved] = useState(false);
+  const [notice, setNotice] = useState('');
+  const busy = saving || clearing;
 
   async function save(patch: Partial<Settings>) {
-    if (saving) return;
+    if (busy) return;
     setSaving(true);
     setError('');
-    setSaved(false);
+    setNotice('');
     try {
       onSaved(await api.saveLoggingSettings(patch));
-      setSaved(true);
+      setNotice('日志设置已保存');
     } catch (reason) {
       setError(`保存失败，原设置仍然生效。${(reason as Error).message}`);
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function clearLogs() {
+    if (busy) return;
+    if (!window.confirm('清除所有级别的已保存日志？清除后无法恢复，日志开关和记录级别保持不变。')) return;
+    setClearing(true);
+    setError('');
+    setNotice('');
+    try {
+      const result = await api.clearLogs();
+      setClearRevision(value => value + 1);
+      setNotice(`已清除 ${result.deleted} 条日志。${settings.enabled ? '记录仍开启，后续操作会继续产生新日志。' : ''}`);
+    } catch (reason) {
+      setError(`清除失败，请重试。${(reason as Error).message}`);
+    } finally {
+      setClearing(false);
     }
   }
 
@@ -55,34 +75,45 @@ export function LoggingControls({ settings, onSaved }: { settings: Settings; onS
           <span className="sr-title">记录日志</span>
           <span className="sr-desc">{settings.enabled ? '已开启；关闭后停止新增，已记录的日志仍保留。' : '已关闭；开启后可以在下方预览日志。'}</span>
         </span>
-        <input type="checkbox" role="switch" className="switch" aria-label="记录日志" checked={settings.enabled} disabled={saving} onChange={event => void save({ enabled: event.target.checked })} />
+        <input type="checkbox" role="switch" className="switch" aria-label="记录日志" checked={settings.enabled} disabled={busy} onChange={event => void save({ enabled: event.target.checked })} />
       </label>
       <div className="field log-recording-level">
         <span className="label">最低记录级别</span>
-        <SelectField label="最低记录级别" value={settings.level} options={RECORDING_OPTIONS} disabled={saving} onChange={level => void save({ level })} />
+        <SelectField label="最低记录级别" value={settings.level} options={RECORDING_OPTIONS} disabled={busy} onChange={level => void save({ level })} />
         <span className="hint">记录所选级别及以上的事件。修改立即生效，不会补记之前的日志。</span>
       </div>
+      <div className="log-actions">
+        <button type="button" className="btn ghost danger" disabled={busy} aria-busy={clearing} onClick={() => void clearLogs()}>{clearing ? '正在清除…' : '清除日志'}</button>
+        <p className="hint">清除所有级别的已保存日志。</p>
+      </div>
       {saving && <p className="muted" role="status">正在保存日志设置…</p>}
-      {saved && !saving && <p className="muted" role="status">日志设置已保存</p>}
+      {notice && !busy && <p className="muted" role="status">{notice}</p>}
       {error && <p className="error-text" role="alert">{error}</p>}
-      {settings.enabled && <LogPreview />}
+      {settings.enabled && <LogPreview clearRevision={clearRevision} clearing={clearing} />}
     </>
   );
 }
 
 /** 预览筛选只改变显示结果，不改变正在记录的级别。 */
-function LogPreview() {
+function LogPreview({ clearRevision, clearing }: { clearRevision: number; clearing: boolean }) {
   const [level, setLevel] = useState<LogLevel | 'all'>('all');
-  const resource = useResource(async () => ({ level, preview: await api.logs(level === 'all' ? undefined : level) }), [level]);
-  usePolling(!resource.loading, resource.reload, 5000);
-  const preview = resource.data?.level === level ? resource.data.preview : null;
+  const [raw, setRaw] = useState(false);
+  const resource = useResource(async () => ({ level, clearRevision, preview: await api.logs(level === 'all' ? undefined : level) }), [level, clearRevision]);
+  usePolling(!resource.loading && !clearing, resource.reload, 5000);
+  // 清除前已经发出的请求不能把已删除的记录重新显示出来。
+  const preview = resource.data?.level === level && resource.data.clearRevision === clearRevision ? resource.data.preview : null;
 
   return (
     <div className="log-preview">
       <div className="log-preview-heading">
         <div><h3>日志预览</h3><p className="hint">最新记录在前，每 5 秒刷新；筛选只影响显示。</p></div>
-        <button type="button" className="btn ghost" disabled={resource.loading} onClick={() => void resource.reload()}>{resource.loading ? '正在刷新…' : '刷新日志'}</button>
+        <button type="button" className="btn ghost" disabled={resource.loading || clearing} onClick={() => void resource.reload()}>{resource.loading ? '正在刷新…' : '刷新日志'}</button>
       </div>
+      <div className="segmented" role="group" aria-label="日志显示方式">
+        <button type="button" aria-pressed={!raw} onClick={() => setRaw(false)}>解析视图</button>
+        <button type="button" aria-pressed={raw} onClick={() => setRaw(true)}>原始内容</button>
+      </div>
+      {raw && <p className="hint">按保存原值显示的 JSON，每行一条，可选中复制；与解析视图使用相同的级别筛选。</p>}
       <div className="log-filter">
         <SelectField label="预览日志级别" value={level} onChange={setLevel} options={[
           { value: 'all', label: '全部级别' },
@@ -93,7 +124,12 @@ function LogPreview() {
       {resource.error && <p className="error-text" role="alert">日志加载失败：{resource.error} 点击“刷新日志”重试。{preview ? '下方保留上次结果。' : ''}</p>}
       {!preview && resource.loading && <p className="muted" role="status">正在读取日志…</p>}
       {preview && preview.entries.length === 0 && <p className="log-empty">{level === 'all' ? '暂无日志。进行学习或测试模型连接后，可以在这里查看运行记录。' : `暂无 ${level.toUpperCase()} 级别的日志。可以查看全部级别，或调整最低记录级别后再操作。`}</p>}
-      {preview && preview.entries.length > 0 && (
+      {preview && preview.entries.length > 0 && raw && (
+        <pre className="log-list log-raw" role="region" aria-label="日志原始内容" tabIndex={0} aria-busy={resource.loading || clearing}>
+          <code>{preview.entries.map(entry => JSON.stringify(entry)).join('\n')}</code>
+        </pre>
+      )}
+      {preview && preview.entries.length > 0 && !raw && (
         <div className="log-list" role="region" aria-label="运行日志列表" tabIndex={0} aria-busy={resource.loading}>
           <ol>
             {preview.entries.map(entry => (

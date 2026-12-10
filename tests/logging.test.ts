@@ -112,6 +112,23 @@ describe('本机运行日志', () => {
     expect(() => logging.preview()).toThrow('日志写入失败');
     expect(db.$client.open).toBe(true);
   });
+
+  it.each([true, false])('清除覆盖所有级别且不改变记录偏好（记录开关：%s）', enabled => {
+    const { logging } = setup();
+    logging.updateSettings({ enabled: true, level: 'debug' }, now);
+    for (const level of LOG_LEVELS) logging.write({ level, source: 'app', message: `待清除事件 ${level}` }, now);
+    for (let index = 0; index < LOG_PREVIEW_LIMIT; index++) logging.write({ level: 'info', source: 'app', message: `其他历史事件 ${index}` }, now);
+    logging.updateSettings({ enabled }, now);
+    const before = logging.preview();
+    expect(before.retained).toBeGreaterThan(before.entries.length);
+    const settings = logging.getSettings();
+    expect(logging.clear()).toEqual({ deleted: before.retained });
+    expect(logging.preview()).toEqual({ entries: [], matched: 0, retained: 0 });
+    expect(logging.getSettings()).toEqual(settings);
+    expect(logging.clear()).toEqual({ deleted: 0 });
+    logging.write({ level: 'error', source: 'app', message: '清除后的新事件' }, now);
+    expect(logging.preview().entries).toHaveLength(enabled ? 1 : 0);
+  });
 });
 
 describe('日志错误诊断', () => {

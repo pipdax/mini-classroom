@@ -89,4 +89,25 @@ describe('设置日志接口与实际运行事件', () => {
     expect(services.logging.getSettings()).toEqual({ enabled: true, level: 'debug' });
     expect(services.logging.preview('error').entries).toMatchObject([{ message: '仅在本机保留的诊断事件' }]);
   });
+
+  it('清除全部日志后不会因清除请求产生新日志，保留原记录偏好', async () => {
+    const { call, services } = setup();
+    await call('PUT', '/api/settings/logging', { enabled: true, level: 'debug' });
+    services.logging.write({ level: 'warn', source: 'app', message: '警告事件' }, DAY1);
+    services.logging.write({ level: 'error', source: 'app', message: '错误事件' }, DAY1);
+    const before = (await call('GET', '/api/logs')).body;
+    expect(await call('DELETE', '/api/logs')).toEqual({ status: 200, body: { deleted: before.retained } });
+    expect((await call('GET', '/api/logs')).body).toEqual({ entries: [], matched: 0, retained: 0 });
+    expect((await call('GET', '/api/settings/logging')).body).toEqual({ enabled: true, level: 'debug' });
+    expect(await call('DELETE', '/api/logs')).toEqual({ status: 200, body: { deleted: 0 } });
+  });
+
+  it('清除失败时返回可重试的错误，保留之前的日志', async () => {
+    const { call, services } = setup();
+    await call('PUT', '/api/settings/logging', { enabled: true });
+    services.logging.write({ level: 'warn', source: 'app', message: '需要保留的原日志' }, DAY1);
+    vi.spyOn(services.logging, 'clear').mockImplementation(() => { throw new Error('存储不可写'); });
+    expect(await call('DELETE', '/api/logs')).toEqual({ status: 503, body: { error: '日志清除失败，请检查本机存储空间和数据目录权限后重试。' } });
+    expect((await call('GET', '/api/logs?level=warn')).body.entries).toMatchObject([{ message: '需要保留的原日志' }]);
+  });
 });

@@ -194,6 +194,27 @@ describe('安装版的独立本机服务', () => {
     }
   });
 
+  it('清除历史日志持久生效，安装版的清除请求不新增自身日志', async () => {
+    const { runtime, options } = await setup();
+    const configure = (enabled: boolean) => fetch(`${runtime.url}/api/settings/logging`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled, level: 'debug' }),
+    });
+    await configure(true);
+    await fetch(`${runtime.url}/api/topics`);
+    const before = await (await fetch(`${runtime.url}/api/logs`)).json();
+    expect(before.retained).toBeGreaterThan(0);
+    const cleared = await fetch(`${runtime.url}/api/logs`, { method: 'DELETE' });
+    expect(cleared.status).toBe(200);
+    expect(await cleared.json()).toEqual({ deleted: before.retained });
+    expect(await (await fetch(`${runtime.url}/api/logs`)).json()).toEqual({ entries: [], matched: 0, retained: 0 });
+    await configure(false);
+    await runtime.stop();
+    const restarted = await startRuntime(options);
+    runtimes.push(restarted);
+    expect(await (await fetch(`${restarted.url}/api/logs`)).json()).toEqual({ entries: [], matched: 0, retained: 0 });
+    expect(await (await fetch(`${restarted.url}/api/settings/logging`)).json()).toEqual({ enabled: false, level: 'debug' });
+  });
+
   it('教程状态保存在学习数据中，服务重启后不受浏览器地址变化影响', async () => {
     const { runtime, options } = await setup();
     expect(await (await fetch(`${runtime.url}/api/onboarding`)).json()).toEqual({ seen: false });

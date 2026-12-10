@@ -551,6 +551,7 @@ pre, code { font-family: var(--font-code); }
 
 /* ---------- 设置中的运行日志 ---------- */
 .log-recording-level { max-width: 460px; }
+.log-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
 .log-preview { display: grid; gap: 12px; min-width: 0; }
 .log-preview-heading, .log-filter { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 .log-preview-heading h3 { font-size: var(--fs-body); font-weight: 600; }
@@ -558,6 +559,8 @@ pre, code { font-family: var(--font-code); }
 .log-filter .select { width: min(100%, 240px); }
 .log-list { max-height: 440px; overflow: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--ground); scrollbar-color: var(--control) var(--ground); scrollbar-width: thin; }
 .log-list ol { list-style: none; padding: 0; margin: 0; }
+.log-raw { margin: 0; padding: 14px; font-family: var(--font-code); font-size: var(--fs-small); line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.log-raw code { font: inherit; }
 .log-entry { padding: 12px 14px; overflow-wrap: anywhere; }
 .log-entry + .log-entry { border-top: 1px solid var(--border); }
 .log-entry-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; color: var(--muted); font-size: var(--fs-small); margin-bottom: 6px; }

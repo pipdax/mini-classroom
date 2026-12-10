@@ -177,6 +177,7 @@ export const api = {
   loggingSettings: () => request<LoggingSettings>('GET', '/api/settings/logging'),
   saveLoggingSettings: (patch: Partial<LoggingSettings>) => request<LoggingSettings>('PUT', '/api/settings/logging', patch),
   logs: (level?: LogLevel) => request<LogPreview>('GET', `/api/logs?${query({ level })}`),
+  clearLogs: () => request<{ deleted: number }>('DELETE', '/api/logs'),
   saveSettings: (patch: Partial<UserSettings>, options: SettingsSaveOptions = {}) => request<UserSettings>('PUT', '/api/settings', { ...patch, ...options }),
   aiSettings: () => request<AiSettingsView>('GET', '/api/settings/ai'),
   saveAiSettings: (patch: AiSettingsPatch) => request<AiSettingsView>('PUT', '/api/settings/ai', patch),

@@ -4,6 +4,7 @@ import type { MessageBoxOptions } from 'electron';
 import { gt, prerelease, valid } from 'semver';
 import { z } from 'zod';
 import type { UpdateAsset, UpdateRequest } from './update-download';
+import type { DownloadProgressView } from './update-ui/types';
 
 const repositoryUrl = 'https://github.com/pipdax/mini-classroom';
 const releasesApi = 'https://api.github.com/repos/pipdax/mini-classroom/releases';
@@ -130,6 +131,7 @@ interface UpdateCheckerOptions extends UpdateTarget {
   downloadInstaller: (update: AvailableUpdate, signal: AbortSignal, onProgress: (progress: number) => void) => Promise<string>;
   openInstaller: (path: string) => Promise<void>;
   onDownloadProgress: (progress: number) => void;
+  showDownloadProgress: (update: AvailableUpdate, onCancel: () => void) => Promise<DownloadProgressView>;
   reportError: (error: unknown) => void;
 }
 
@@ -139,6 +141,7 @@ export function createUpdateChecker(options: UpdateCheckerOptions) {
   let pending: Promise<void> | undefined;
   let manuallyRequested = false;
   let downloadController: AbortController | undefined;
+  let progressView: DownloadProgressView | undefined;
   try {
     state = stateSchema.parse(JSON.parse(readFileSync(options.statePath, 'utf8')));
   } catch (error) {
@@ -169,25 +172,21 @@ export function createUpdateChecker(options: UpdateCheckerOptions) {
 
   async function installUpdate(update: AvailableUpdate): Promise<void> {
     const controller = new AbortController();
-    const progressDialog = new AbortController();
     downloadController = controller;
-    let finished = false;
     let installerPath: string | undefined;
     let failure: unknown;
     options.onDownloadProgress(0);
-    const dialogClosed = options.showMessage({
-      type: 'info', title: '正在下载更新', message: `正在下载微课堂 ${update.version}`,
-      detail: '下载并校验完成后会打开安装包。你可以取消下载，继续使用当前版本。',
-      buttons: ['取消下载'], defaultId: 0, cancelId: 0, signal: progressDialog.signal,
-    }).then(() => { if (!finished) controller.abort(); }).catch((error) => { options.reportError(error); controller.abort(); });
     try {
-      installerPath = await options.downloadInstaller(update, controller.signal, options.onDownloadProgress);
+      progressView = await options.showDownloadProgress(update, () => controller.abort());
+      installerPath = await options.downloadInstaller(update, controller.signal, (progress) => {
+        progressView?.update(progress);
+        options.onDownloadProgress(progress);
+      });
     } catch (error) {
       failure = error;
     } finally {
-      finished = true;
-      progressDialog.abort();
-      await dialogClosed;
+      progressView?.close();
+      progressView = undefined;
       downloadController = undefined;
       options.onDownloadProgress(-1);
     }
@@ -272,6 +271,7 @@ export function createUpdateChecker(options: UpdateCheckerOptions) {
   function check(manual = false): Promise<void> {
     if (!options.isAvailable()) return Promise.resolve();
     if (manual) manuallyRequested = true;
+    if (manual && progressView) progressView.show();
     // 手动检查加入正在进行的自动检查，复用请求并补上成功或失败的反馈。
     if (pending) return pending;
     pending = runCheck().catch(options.reportError).finally(() => {

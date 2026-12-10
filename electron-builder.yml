@@ -5,6 +5,7 @@ directories:
   buildResources: ../../docs/assets/branding
 files:
   - main.mjs
+  - update-ui/**/*
   - package.json
   - web/**/*
   - migrations/**/*

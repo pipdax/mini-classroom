@@ -26,6 +26,17 @@ await build({
   // 少数 CommonJS 依赖仍使用 require；只为打包后的 Node 入口提供标准解析器。
   banner: { js: "import { createRequire as createNodeRequire } from 'node:module'; const require = createNodeRequire(import.meta.url);" },
 });
+await build({
+  entryPoints: [join(root, 'src/desktop/update-ui/preload.ts')],
+  outfile: join(output, 'update-ui/preload.cjs'),
+  bundle: true, platform: 'node', format: 'cjs', target: 'node24', external: ['electron'],
+});
+await build({
+  entryPoints: [join(root, 'src/desktop/update-ui/renderer.ts')],
+  outfile: join(output, 'update-ui/renderer.js'),
+  bundle: true, platform: 'browser', format: 'iife', target: 'es2023',
+});
+await cp(join(root, 'src/desktop/update-ui/index.html'), join(output, 'update-ui/index.html'));
 await cp(join(root, 'dist/web'), join(output, 'web'), { recursive: true });
 await cp(join(root, 'src/store/migrations'), join(output, 'migrations'), { recursive: true });
 await cp(join(root, 'docs/assets/branding/icon.png'), join(output, 'icon.png'));

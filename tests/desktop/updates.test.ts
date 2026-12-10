@@ -27,15 +27,13 @@ function release(version = '1.4.0', suffix = 'mac-arm64.dmg') {
   };
 }
 
-/** 模拟用户确认更新，并让进度弹窗等待下载完成或取消。 */
-async function confirmUpdate(options: MessageBoxOptions): Promise<number> {
-  if (options.title === '正在下载更新') {
-    return new Promise((resolve) => options.signal!.addEventListener('abort', () => resolve(0), { once: true }));
-  }
+/** 模拟用户确认一键更新或打开失败后的下载入口。 */
+async function confirmUpdate(_options: MessageBoxOptions): Promise<number> {
   return 0;
 }
 
 function client(overrides: Partial<Parameters<typeof createUpdateChecker>[0]> = {}) {
+  const progressView = { update: vi.fn(), show: vi.fn(), close: vi.fn() };
   const options = {
     ...target,
     statePath: join(directory, 'update-state.json'),
@@ -46,10 +44,11 @@ function client(overrides: Partial<Parameters<typeof createUpdateChecker>[0]> = 
     downloadInstaller: vi.fn(async () => join(directory, 'update.dmg')),
     openInstaller: vi.fn(async () => {}),
     onDownloadProgress: vi.fn(),
+    showDownloadProgress: vi.fn(async () => progressView),
     reportError: vi.fn(),
     ...overrides,
   };
-  return { ...options, checker: createUpdateChecker(options) };
+  return { ...options, progressView, checker: createUpdateChecker(options) };
 }
 
 describe('选择可安装的新版本', () => {
@@ -247,6 +246,20 @@ describe('桌面更新提醒与用户选择', () => {
     expect(app.openInstaller).toHaveBeenCalledExactlyOnceWith(join(directory, 'update.dmg'));
     expect(app.openExternal).not.toHaveBeenCalled();
     expect(app.onDownloadProgress).toHaveBeenLastCalledWith(-1);
+    expect(app.progressView.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('下载进度持续传给可视进度条，完成后关闭窗口', async () => {
+    const app = client({ showMessage: confirmUpdate, downloadInstaller: async (_update, _signal, onProgress) => {
+      onProgress(0.25);
+      onProgress(0.7);
+      onProgress(1);
+      return join(directory, 'update.dmg');
+    } });
+    await app.checker.check();
+    expect(app.progressView.update.mock.calls).toEqual([[0.25], [0.7], [1]]);
+    expect(app.progressView.close).toHaveBeenCalledTimes(1);
+    expect(app.openInstaller).toHaveBeenCalledTimes(1);
   });
 
   it.each(['下载失败', '校验失败', '打开失败'])('%s 提供 GitHub 手动下载入口，并跳转到同一个版本', async (failure) => {
@@ -272,7 +285,10 @@ describe('桌面更新提醒与用户选择', () => {
 
   it('用户取消下载时终止请求，不打开安装包也不显示失败提示', async () => {
     const showMessage = vi.fn(async () => 0);
-    const app = client({ showMessage, downloadInstaller: async (_update, signal) => {
+    const app = client({ showMessage, showDownloadProgress: async (_update, onCancel) => {
+      onCancel();
+      return { show: vi.fn(), update: vi.fn(), close: vi.fn() };
+    }, downloadInstaller: async (_update, signal) => {
       await Promise.resolve();
       signal.throwIfAborted();
       throw new Error('下载本应被取消');
@@ -292,12 +308,20 @@ describe('桌面更新提醒与用户选择', () => {
     const first = app.checker.check();
     await vi.waitFor(() => expect(downloadInstaller).toHaveBeenCalledTimes(1));
     const repeated = app.checker.check(true);
+    expect(app.progressView.show).toHaveBeenCalledTimes(1);
     app.checker.cancelDownload();
     await Promise.all([first, repeated]);
     expect(downloadInstaller).toHaveBeenCalledTimes(1);
     expect(app.openInstaller).not.toHaveBeenCalled();
     expect(app.openExternal).not.toHaveBeenCalled();
     expect(app.onDownloadProgress).toHaveBeenLastCalledWith(-1);
+  });
+
+  it('进度窗口加载失败时保留手动下载入口，不启动看不见的下载', async () => {
+    const app = client({ showMessage: confirmUpdate, showDownloadProgress: async () => { throw new Error('下载窗口未能打开'); } });
+    await app.checker.check();
+    expect(app.downloadInstaller).not.toHaveBeenCalled();
+    expect(app.openExternal).toHaveBeenCalledExactlyOnceWith('https://github.com/pipdax/mini-classroom/releases/tag/v1.4.0');
   });
 
   it('稍后提醒至少等待 24 小时，重启仍遵守间隔，到期可以再次提示', async () => {

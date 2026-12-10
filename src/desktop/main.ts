@@ -5,6 +5,7 @@ import { type Runtime, startRuntime } from '../server/runtime';
 import { canImportDatabase, importDatabase } from './data';
 import { createUpdateChecker, UPDATE_CHECK_INTERVAL } from './updates';
 import { downloadUpdate } from './update-download';
+import { createDownloadProgressWindow } from './update-ui/window';
 
 app.setName('微课堂');
 // 支持隔离的验证目录，烟测和开发不会读取用户实际的学习记录。
@@ -19,11 +20,16 @@ let mainWindow: BrowserWindow | undefined;
 let quitting = false;
 let importing = false;
 let updateChecker: ReturnType<typeof createUpdateChecker> | undefined;
+const learningWindows = new Set<BrowserWindow>();
 
 const resourceRoot = app.getAppPath();
 const migrationsFolder = join(resourceRoot, 'migrations');
 const dbPath = join(app.getPath('userData'), 'data', 'weiketang.sqlite');
 const windowPreferences = { nodeIntegration: false, contextIsolation: true, sandbox: true };
+
+function getLearningWindow(): BrowserWindow | undefined {
+  return mainWindow ?? learningWindows.values().next().value;
+}
 
 function reportError(error: unknown): void {
   const message = error instanceof Error ? error.stack ?? error.message : String(error);
@@ -58,6 +64,12 @@ function openExternal(value: string): void {
 
 /** 限制所有学习窗口，包括“当天回顾”打开的子窗口。 */
 function protectWindow(window: BrowserWindow): void {
+  learningWindows.add(window);
+  window.once('closed', () => {
+    learningWindows.delete(window);
+    // 下载窗口可能隐藏在后台；关闭全部学习窗口仍按原有约定退出应用。
+    if (learningWindows.size === 0 && !importing && !quitting) app.quit();
+  });
   window.webContents.on('will-navigate', (event, url) => {
     if (!isAppUrl(url)) {
       event.preventDefault();
@@ -159,7 +171,7 @@ async function importLearningData(): Promise<void> {
       app.exit(1);
     }
     importing = false;
-    if (!quitting && BrowserWindow.getAllWindows().length === 0) app.quit();
+    if (!quitting && learningWindows.size === 0) app.quit();
   }
 }
 
@@ -189,7 +201,7 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    const window = mainWindow ?? BrowserWindow.getAllWindows()[0];
+    const window = getLearningWindow();
     if (window) {
       if (window.isMinimized()) window.restore();
       window.show();
@@ -230,13 +242,17 @@ if (!app.requestSingleInstanceLock()) {
       linuxPackage: process.platform === 'linux' ? (process.env.APPIMAGE ? 'AppImage' : 'deb') : undefined,
       statePath: join(app.getPath('userData'), 'update-state.json'),
       request: (url, options) => net.fetch(url, options),
-      isAvailable: () => !quitting && !importing && BrowserWindow.getAllWindows().length > 0,
+      isAvailable: () => !quitting && !importing && learningWindows.size > 0,
       showMessage: async (options) => {
-        const window = mainWindow ?? BrowserWindow.getAllWindows()[0];
+        const window = getLearningWindow();
         if (!window || quitting || importing) return 1;
         return (await dialog.showMessageBox(window, options)).response;
       },
       openExternal: (url) => shell.openExternal(url),
+      showDownloadProgress: (update, onCancel) => createDownloadProgressWindow({
+        resourceRoot, parent: getLearningWindow(), version: update.version,
+        totalBytes: update.installer.size, onCancel,
+      }),
       downloadInstaller: (update, signal, onProgress) => downloadUpdate({
         installer: update.installer, checksums: update.checksums,
         directory: join(app.getPath('downloads'), '微课堂更新'),
@@ -245,7 +261,7 @@ if (!app.requestSingleInstanceLock()) {
       openInstaller: async (path) => {
         if (path.endsWith('.AppImage')) {
           shell.showItemInFolder(path);
-          const window = mainWindow ?? BrowserWindow.getAllWindows()[0];
+          const window = getLearningWindow();
           if (window) await dialog.showMessageBox(window, {
             type: 'info', title: '更新已下载', message: '新版 AppImage 已下载',
             detail: '已打开下载文件夹。请退出微课堂，用新版 AppImage 替换原来的文件，再打开它继续学习。', buttons: ['知道了'],
@@ -256,7 +272,7 @@ if (!app.requestSingleInstanceLock()) {
         if (error) throw new Error(error);
       },
       onDownloadProgress: (progress) => {
-        const window = mainWindow ?? BrowserWindow.getAllWindows()[0];
+        const window = getLearningWindow();
         if (!window) return;
         const percent = progress < 0 ? -1 : Math.floor(progress * 100);
         if (percent === downloadPercent) return;

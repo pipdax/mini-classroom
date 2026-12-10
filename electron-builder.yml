@@ -24,7 +24,7 @@ artifactName: 'mini-classroom-${version}-${os}-${arch}.${ext}'
 mac:
   identity: '-'
   category: public.app-category.education
-  icon: icon.png
+  icon: icon-mac.png
   target:
     - dmg
     - zip

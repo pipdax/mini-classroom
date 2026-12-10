@@ -3,21 +3,19 @@
 
 # ---------- 构建：安装依赖、构建页面、打包服务端 ----------
 FROM node:24-bookworm-slim AS build
-# better-sqlite3 没有匹配的预编译包时从源码编译
-RUN apt-get update \
-  && apt-get install -y --no-install-recommends python3 make g++ \
-  && rm -rf /var/lib/apt/lists/*
 RUN npm install --global pnpm@10.11.0
 WORKDIR /app
 COPY package.json pnpm-lock.yaml ./
 COPY patches ./patches
-# 容器不需要 Electron 本体，跳过它的二进制下载
-RUN ELECTRON_SKIP_BINARY_DOWNLOAD=1 pnpm install --frozen-lockfile
+# 跳过全部安装脚本：better-sqlite3 自带预编译文件，不用 node-gyp 从源码编译；
+# 容器也不需要 Electron 本体。esbuild、Vite 的原生二进制来自可选依赖，不依赖安装脚本。
+RUN pnpm install --frozen-lockfile --ignore-scripts
 COPY . .
 RUN pnpm build:container
 
 # ---------- 运行：只带打包产物 ----------
-FROM node:24-bookworm-slim
+# Alpine 比 Debian slim 小约 100MB；better-sqlite3 在运行时自动选用 musl 预编译文件
+FROM node:24-alpine
 ENV NODE_ENV=production \
   PORT=6201 \
   DB_PATH=/data/weiketang.sqlite

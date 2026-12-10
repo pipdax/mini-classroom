@@ -45,7 +45,7 @@ pnpm build:container
 docker compose up -d --build
 ```
 
-镜像在构建阶段按锁文件安装依赖并打包，运行阶段只包含 `dist/container`。`.dockerignore` 采用白名单，`.env`、`data/` 与 `.run/` 不进入构建上下文。容器读取进程环境中的 `PORT`、`DB_PATH` 与模型默认值，不读取 `.env` 文件。
+镜像在 Debian 构建阶段按锁文件安装依赖并打包，Alpine 运行阶段只包含 `dist/container`。`build:container` 只保留 better-sqlite3 的 `lib/` 和当前系统、架构的预编译文件（glibc 与 musl 各一份），由运行时按 C 库选择；换成没有对应预编译文件的平台时，构建会直接报错。`.dockerignore` 采用白名单，`.env`、`data/` 与 `.run/` 不进入构建上下文。容器读取进程环境中的 `PORT`、`DB_PATH` 与模型默认值，不读取 `.env` 文件。
 
 ## 构建桌面安装包
 

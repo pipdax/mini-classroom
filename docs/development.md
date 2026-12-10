@@ -66,7 +66,7 @@ pnpm smoke:desktop -- "dist/installers/mac-arm64/微课堂.app/Contents/MacOS/�
 
 - `src/shared/` 定义 Zod 内容结构；前后端共享格式，避免各维护一套类型。
 - `src/domain/` 处理掌握阶段、FSRS、内容选择和认知边缘。这里不访问 HTTP、数据库或模型。
-- `src/ai/` 将业务请求转换为模型调用；结构化输出校验失败时有限重试。新增供应商逻辑集中在 gateway，业务服务使用 `StructuredModel` / `Illustrator`。
+- `src/ai/` 将业务请求转换为模型调用；结构要求同时写入 API 参数和用户消息末尾（同一份 JSON Schema），以兼容忽略 `response_format` 的接口；整条回复被一层代码块包住时先取出，再做原有 Schema 与业务校验，失败时有限重试。新增供应商逻辑集中在 gateway，业务服务使用 `StructuredModel` / `Illustrator`。
 - `src/store/` 负责 schema、版本化迁移和数据库读写；`src/jobs/` 负责持久化生成任务及重启恢复。
 - `src/server/` 组织业务流程。`app.ts` 负责 HTTP 校验和错误映射，`runtime.ts` 负责本机服务及后台任务的启停，`main.ts` 读取源码运行配置；测试通过依赖注入组装应用。
 - `src/web/` 负责展示和交互，通过 `api.ts` 调用服务；不能直接引用数据库或模型密钥。

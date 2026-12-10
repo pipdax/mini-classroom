@@ -1,7 +1,7 @@
 import { createAnthropic } from '@ai-sdk/anthropic';
 import { createGoogle } from '@ai-sdk/google';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
-import { type LanguageModel, type UserContent, NoObjectGeneratedError, Output, generateImage, generateText } from 'ai';
+import { type LanguageModel, type UserContent, NoObjectGeneratedError, Output, asSchema, generateImage, generateText } from 'ai';
 import type { z } from 'zod';
 
 export interface StructuredRequest<T> {
@@ -36,12 +36,18 @@ export interface StructuredModelOptions {
 /**
  * 基于 AI SDK 实现结构化生成。输出不符合结构（含 refine 规则）时重试，
  * 网络与接口错误交给 AI SDK 自带的重试处理，这里直接抛出。
+ *
+ * 结构要求同时走两条路：API 参数（response_format 等）交给支持的服务做约束；
+ * 用户消息末尾再写明同一份 JSON Schema，供忽略该参数、但能按说明生成 JSON 的服务使用。
+ * 两条路的结果都经过同一套 JSON 解析和 Schema 校验。
  */
 export function createStructuredModel(model: LanguageModel, options: StructuredModelOptions = {}): StructuredModel {
   const maxAttempts = options.maxAttempts ?? 3;
   return {
     async generate({ name, schema, system, prompt, images }) {
-      const content: UserContent = [{ type: 'text', text: prompt }];
+      // 约定放在用户消息末尾而非系统提示：实测较长的系统提示会冲淡格式要求，模型仍按聊天习惯输出正文
+      const text = `${prompt}\n\n${await outputContract(schema)}`;
+      const content: UserContent = [{ type: 'text', text }];
       for (const image of images ?? []) {
         content.push({ type: 'text', text: image.label }, { type: 'file', data: image.dataUrl, mediaType: 'image' });
       }
@@ -51,8 +57,8 @@ export function createStructuredModel(model: LanguageModel, options: StructuredM
           const { output } = await generateText({
             model,
             system,
-            prompt: images?.length ? [{ role: 'user', content }] : prompt,
-            output: Output.object({ schema, name }),
+            prompt: images?.length ? [{ role: 'user', content }] : text,
+            output: jsonObjectOutput(schema, name),
             providerOptions: options.providerOptions,
           });
           return output;
@@ -64,6 +70,32 @@ export function createStructuredModel(model: LanguageModel, options: StructuredM
       throw new AiOutputError(name, maxAttempts, lastError);
     },
   };
+}
+
+/** 写给模型的输出格式约定，Schema 与 API 参数中发送的完全一致。 */
+async function outputContract<T>(schema: z.ZodType<T>): Promise<string> {
+  const jsonSchema = await asSchema(schema).jsonSchema;
+  return `输出格式：整条回复只能是一个 JSON 对象，不要输出 JSON 以外的任何文字，也不要用代码块包裹。下面的 JSON Schema 只说明这个对象的字段和类型：请按它填写实际内容，不要输出 Schema 本身。上文要求的 Markdown 排版写在对应字段的字符串里；字符串里的英文双引号必须转义为 \\"，行文中的引号优先用中文引号“”。
+${JSON.stringify(jsonSchema)}`;
+}
+
+/**
+ * 在 AI SDK 的对象输出上组合一步预处理：整条回复恰好是一层代码块时取出其中内容。
+ * 其余回复原样交给 SDK 解析和校验，正文里夹带的 JSON 不截取，仍按不合法处理。
+ */
+function jsonObjectOutput<T>(schema: z.ZodType<T>, name: string) {
+  const output = Output.object({ schema, name });
+  return {
+    ...output,
+    parseCompleteOutput: (options: { text: string }, context: Parameters<typeof output.parseCompleteOutput>[1]) =>
+      output.parseCompleteOutput({ text: unwrapCodeFence(options.text) }, context),
+  };
+}
+
+/** 取出包住整条回复的一层 Markdown 代码块，例如 ```json\n{...}\n```；不是这种形式时原样返回。 */
+function unwrapCodeFence(text: string): string {
+  const match = /^```[a-z]*[ \t]*\r?\n([\s\S]*)\r?\n```$/i.exec(text.trim());
+  return match ? match[1]! : text;
 }
 
 /** 支持的模型供应商：OpenAI 兼容格式、Anthropic、Gemini（ADR 0005） */
@@ -82,7 +114,7 @@ export interface TextModelConfig {
   apiKey: string;
   /** 推理强度；空字符串表示用模型默认 */
   reasoningEffort: '' | (typeof REASONING_EFFORTS)[number];
-  /** 是否支持严格 JSON Schema 结构化输出；不支持时退回 json_object 模式 */
+  /** 是否支持严格 JSON Schema 结构化输出；不支持时退回 json_object 模式（提示词里的结构说明两种模式都发送） */
   structuredOutputs: boolean;
 }
 

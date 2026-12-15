@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { type SettingsView, type UserSettings, api } from '../api';
 import { Section } from '../components/SettingsSection';
+import { useDraftRequest, useWindowDraft } from '../window-drafts';
 
 interface ContentGuidanceSettingsProps {
   settings: UserSettings;
@@ -13,50 +14,45 @@ interface ContentGuidanceSettingsProps {
 export function ContentGuidanceSettings({ settings, defaults, maxLength, onSaved }: ContentGuidanceSettingsProps) {
   const tutorialValue = settings.tutorialGuidance ?? defaults.tutorialGuidance;
   const figureValue = settings.figureGuidance ?? defaults.figureGuidance;
-  const [tutorialDraft, setTutorialDraft] = useState(tutorialValue);
-  const [figureDraft, setFigureDraft] = useState(figureValue);
-  const [saving, setSaving] = useState(false);
+  const [tutorialDraft, setTutorialDraft, clearTutorial] = useWindowDraft('tutorial-guidance', tutorialValue);
+  const [figureDraft, setFigureDraft, clearFigure] = useWindowDraft('figure-guidance', figureValue);
   const [stamp, setStamp] = useState('');
   const [error, setError] = useState('');
 
-  // 只同步对应引导词的已保存值，其他设置变化时保留正在编辑的草稿。
-  useEffect(() => setTutorialDraft(tutorialValue), [tutorialValue]);
-  useEffect(() => setFigureDraft(figureValue), [figureValue]);
+  const request = useDraftRequest<UserSettings>('save-guidance', saved => {
+    onSaved(saved);
+    clearTutorial();
+    clearFigure();
+    setStamp(`已保存 ${new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}`);
+  }, e => setError(`保存失败，编辑内容已保留。${e.message}`));
+  const saving = request.busy;
 
   const tutorialDirty = tutorialDraft !== tutorialValue;
   const figureDirty = figureDraft !== figureValue;
   const dirty = tutorialDirty || figureDirty;
 
   function editTutorial(value: string) {
-    setTutorialDraft(value);
+    if (value === tutorialValue) clearTutorial();
+    else setTutorialDraft(value);
     setStamp('');
     setError('');
   }
 
   function editFigure(value: string) {
-    setFigureDraft(value);
+    if (value === figureValue) clearFigure();
+    else setFigureDraft(value);
     setStamp('');
     setError('');
   }
 
-  async function save() {
+  function save() {
+    if (saving || !dirty) return;
     const patch: Partial<UserSettings> = {};
     if (tutorialDirty) patch.tutorialGuidance = customGuidance(tutorialDraft, defaults.tutorialGuidance);
     if (figureDirty) patch.figureGuidance = customGuidance(figureDraft, defaults.figureGuidance);
-    setSaving(true);
     setStamp('');
     setError('');
-    try {
-      const saved = await api.saveSettings(patch);
-      setTutorialDraft(saved.tutorialGuidance ?? defaults.tutorialGuidance);
-      setFigureDraft(saved.figureGuidance ?? defaults.figureGuidance);
-      onSaved(saved);
-      setStamp(`已保存 ${new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}`);
-    } catch (e) {
-      setError(`保存失败，编辑内容已保留。${(e as Error).message}`);
-    } finally {
-      setSaving(false);
-    }
+    request.start(api.saveSettings(patch));
   }
 
   return (

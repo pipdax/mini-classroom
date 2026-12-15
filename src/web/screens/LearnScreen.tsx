@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { AnswerResult as Result, LessonDrafts, createAnswerDrafts } from '../answer-drafts';
 import { type FinishResult, type Session, type SessionItem, api } from '../api';
 import { AskPanel, type AskPanelHandle } from '../components/AskPanel';
 import { DomainReview } from '../components/DomainReview';
@@ -10,15 +11,16 @@ import { ERROR_LABEL, OPTION_LETTERS, PURPOSE_LABEL } from '../labels';
 import { RichMarkdown } from '../RichMarkdown';
 import { navigate, routeHash } from '../router';
 
-/** 作答结果 */
-type Result = NonNullable<SessionItem['attempt']>;
-
 /**
  * 学习中的一节：一次只展示一项，答完再进入下一项。
  * 进入页面时从服务端恢复未完成的一节和最新学习选择；没有就回到今天。
  */
-export function LearnScreen({ initial, onDone }: { initial: { session: Session; notice?: string } | null; onDone: () => void }) {
-  const [state, setState] = useState<typeof initial>(null);
+export function LearnScreen({ initial, answerDrafts, onDone }: {
+  initial: { session: Session; notice?: string } | null;
+  answerDrafts: ReturnType<typeof createAnswerDrafts>;
+  onDone: () => void;
+}) {
+  const [state, setState] = useState<{ session: Session; drafts: LessonDrafts } | null>(null);
   const [error, setError] = useState('');
   const [finished, setFinished] = useState<{ result: FinishResult; session: Session; results: Record<string, Result> } | null>(null);
 
@@ -28,22 +30,37 @@ export function LearnScreen({ initial, onDone }: { initial: { session: Session; 
     async function resume() {
       const preview = await api.preview();
       if (!active) return;
-      if (!preview.open) return navigate({ name: 'today' });
+      if (!preview.open) {
+        answerDrafts.clear();
+        return navigate({ name: 'today' });
+      }
       const resumed = await api.nextSession();
-      if (active && resumed.session) setState({ session: resumed.session, notice: initial?.notice });
+      if (active && resumed.session) {
+        const session = resumed.session;
+        const drafts = answerDrafts.resume(session.id);
+        for (const item of session.items) {
+          if (item.attempt) drafts.delete(item.id);
+        }
+        setState({ session, drafts });
+      }
     }
     void resume().catch((e: Error) => { if (active) setError(e.message); });
     return () => { active = false; };
-  }, []);
+  }, [answerDrafts]);
 
   if (finished) return <FinishView {...finished} onLeave={onDone} />;
   if (error) return <p className="error-text">{error}</p>;
   if (!state) return <p className="muted">正在打开这一节…</p>;
-  return <SessionFlow session={state.session} notice={state.notice} onFinished={(result, session, results) => setFinished({ result, session, results })} />;
+  return <SessionFlow {...state} notice={initial?.notice} onFinished={(result, session, results) => setFinished({ result, session, results })} />;
 }
 
-function SessionFlow(props: { session: Session; notice?: string; onFinished: (result: FinishResult, session: Session, results: Record<string, Result>) => void }) {
-  const { notice, onFinished } = props;
+export function SessionFlow(props: {
+  session: Session;
+  drafts: LessonDrafts;
+  notice?: string;
+  onFinished: (result: FinishResult, session: Session, results: Record<string, Result>) => void;
+}) {
+  const { drafts, notice, onFinished } = props;
   const [session, setSession] = useState(props.session);
   const [results, setResults] = useState<Record<string, Result>>(() =>
     Object.fromEntries(session.items.filter((i) => i.attempt).map((i) => [i.id, i.attempt!])),
@@ -67,6 +84,7 @@ function SessionFlow(props: { session: Session; notice?: string; onFinished: (re
     setError('');
     try {
       const replacement = await api.regenerateItem(session.id, item.id);
+      drafts.delete(item.id);
       setSession((prev) => ({ ...prev, items: prev.items.map((entry) => entry.id === item.id ? replacement.item : entry) }));
     } catch (e) {
       setError((e as Error).message);
@@ -100,7 +118,9 @@ function SessionFlow(props: { session: Session; notice?: string; onFinished: (re
     setFinishing(true);
     setError('');
     try {
-      onFinished(await api.finish(session.id), session, results);
+      const result = await api.finish(session.id);
+      drafts.clear();
+      onFinished(result, session, results);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -154,6 +174,7 @@ function SessionFlow(props: { session: Session; notice?: string; onFinished: (re
         ) : <ItemView
           key={item.id}
           sessionId={session.id}
+          drafts={drafts}
           item={item}
           position={`第 ${index + 1} / ${session.items.length} 项`}
           result={results[item.id] ?? null}
@@ -208,6 +229,7 @@ function SessionFlow(props: { session: Session; notice?: string; onFinished: (re
 
 function ItemView(props: {
   sessionId: string;
+  drafts: LessonDrafts;
   item: SessionItem;
   position: string;
   result: Result | null;
@@ -222,14 +244,28 @@ function ItemView(props: {
   /** 打开提问框 */
   onAsk: () => void;
 }) {
-  const { sessionId, item, position, result, onResult, onNext, isLast, busy, regenerating, onRegenerate, onExclude, onWorkingChange, onAsk } = props;
+  const { sessionId, drafts, item, position, result, onResult, onNext, isLast, busy, regenerating, onRegenerate, onExclude, onWorkingChange, onAsk } = props;
   const shownAt = useRef(Date.now());
-  const [draft, setDraft] = useState<Draft>(() => initialDraft(item.question));
-  const [submitting, setSubmitting] = useState(false);
+  const [saved] = useState(() => result ? undefined : drafts.get(item.id));
+  const [draft, setDraft] = useState(() => saved?.draft ?? initialDraft(item.question, result?.answer));
+  const [prediction, setPrediction] = useState(saved?.prediction ?? null);
+  const [pending, setPending] = useState(saved?.pending);
+  const submitting = !!pending;
   const [error, setError] = useState('');
-  // 分步揭示、预测揭晓：看完讲解才出题
-  const [ready, setReady] = useState(!item.steps && !item.predict);
+  // 有作答的题目已经看完讲解，返回时直接显示答题区。
+  const [ready, setReady] = useState(!!saved || !!result || (!item.steps && !item.predict));
   const titleRef = useRef<HTMLHeadingElement>(null);
+
+  function changeDraft(next: Draft) {
+    drafts.set(item.id, { draft: next, prediction });
+    setDraft(next);
+  }
+
+  function predict(choice: number) {
+    drafts.set(item.id, { draft, prediction: choice });
+    setPrediction(choice);
+    setReady(true);
+  }
 
   // 换到这一项时回到顶部，焦点落在标题上：注意力从这一项的开头开始
   useEffect(() => {
@@ -237,37 +273,45 @@ function ItemView(props: {
     titleRef.current?.focus({ preventScroll: true });
   }, []);
 
-  // 分步揭示、预测揭晓看完后才出题：题目出现时把答题区带进视线
+  // 继续作答或看完分步讲解、预测揭晓时，把答题区带进视线。
   const answerRef = useRef<HTMLElement>(null);
   const gated = Boolean(item.steps || item.predict);
   useEffect(() => {
-    if (gated && ready) answerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }, [gated, ready]);
+    if (ready && !result && (gated || saved)) answerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [gated, ready, saved, result]);
 
-  async function submit() {
-    setSubmitting(true);
-    onWorkingChange(true);
+  function submit() {
+    if (busy || submitting || result || drafts.get(item.id)?.pending) return;
     setError('');
-    try {
-      const answer = item.question && (item.question.type === 'mcq' || item.question.type === 'pick_line') ? { choice: draft.choice! } : { text: draft.text };
-      const r = await api.submitAttempt({ sessionId, itemId: item.id, answer, durationMs: Date.now() - shownAt.current });
-      onResult({
-        attemptId: r.attemptId,
-        correct: r.correct,
-        errorType: r.errorType,
-        feedback: r.feedback,
-        needsRating: r.needsRating,
-        reveal: r.reveal,
-        appeal: null,
-        voided: false,
-      });
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setSubmitting(false);
-      onWorkingChange(false);
-    }
+    const answer = item.question.type === 'mcq' || item.question.type === 'pick_line' ? { choice: draft.choice! } : { text: draft.text };
+    const request = api.submitAttempt({ sessionId, itemId: item.id, answer, durationMs: Date.now() - shownAt.current })
+      .then(r => ({ ...r, answer, appeal: null, voided: false }));
+    drafts.set(item.id, { draft, prediction, pending: request });
+    setPending(request);
   }
+
+  // 切换页面不会取消批改。返回后接着等同一个请求，只让当前页面展示结果。
+  useEffect(() => {
+    if (!pending) return;
+    let active = true;
+    onWorkingChange(true);
+    pending.then(
+      graded => {
+        if (!active) return;
+        drafts.delete(item.id);
+        onResult(graded);
+      },
+      (error: Error) => {
+        if (drafts.get(item.id)?.pending === pending) drafts.set(item.id, { draft, prediction });
+        if (active) setError(error.message);
+      },
+    ).finally(() => {
+      if (!active) return;
+      setPending(undefined);
+      onWorkingChange(false);
+    });
+    return () => { active = false; };
+  }, [pending]);
 
   const question = item.question;
   const choiceCount = !result && question ? (question.type === 'mcq' ? question.options.length : question.type === 'pick_line' ? Math.min(9, question.lines.length) : 0) : 0;
@@ -275,7 +319,7 @@ function ItemView(props: {
 
   // 键盘：数字键选择，Enter 提交；在输入框里用 ⌘/Ctrl + Enter 提交
   useEffect(() => {
-    if (result || !ready || busy) return;
+    if (result || !ready || busy || submitting) return;
     const onKey = (event: KeyboardEvent) => {
       // 提问框里的按键只属于提问
       if (event.target instanceof HTMLElement && event.target.closest('.ask-panel')) return;
@@ -286,14 +330,14 @@ function ItemView(props: {
       if (event.key === 'Enter' && (!typing || event.metaKey || event.ctrlKey)) {
         if (submittableRef.current && !submitting) {
           event.preventDefault();
-          void submit();
+          submit();
         }
         return;
       }
       const n = Number(event.key);
-      if (!typing && Number.isInteger(n) && n >= 1 && n <= choiceCount) setDraft((d) => ({ ...d, choice: n - 1 }));
+      if (!typing && Number.isInteger(n) && n >= 1 && n <= choiceCount) changeDraft({ ...draft, choice: n - 1 });
       // 0 是"不知道"
-      if (!typing && event.key === '0' && choiceCount > 0) setDraft((d) => ({ ...d, choice: -1 }));
+      if (!typing && event.key === '0' && choiceCount > 0) changeDraft({ ...draft, choice: -1 });
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -332,13 +376,13 @@ function ItemView(props: {
       {item.explanation && (
         <div className="lesson-block">
           {item.predict ? (
-            <Predict predict={item.predict} explanation={item.explanation} onDone={() => setReady(true)} />
+            <Predict predict={item.predict} explanation={item.explanation} choice={prediction} revealed={ready} onChoose={predict} />
           ) : (
             <div className="reading">
               <RichMarkdown>{item.explanation}</RichMarkdown>
             </div>
           )}
-          {item.steps && <Steps steps={item.steps} onDone={() => setReady(true)} />}
+          {item.steps && <Steps steps={item.steps} initiallyComplete={ready} onDone={() => setReady(true)} />}
         </div>
       )}
 
@@ -348,7 +392,7 @@ function ItemView(props: {
             答题 <span className="muted">{ANSWER_HINT[question.type]}</span>
           </h2>
           <QuestionStem question={question} />
-          <AnswerArea question={question} draft={draft} onChange={setDraft} marks={result ? { answerIndex, chosen: draft.choice } : null} disabled={!!result || submitting || busy} />
+          <AnswerArea question={question} draft={draft} onChange={changeDraft} marks={result ? { answerIndex, chosen: draft.choice } : null} disabled={!!result || submitting || busy} />
         </section>
       )}
 
@@ -394,8 +438,13 @@ const ANSWER_HINT: Record<NonNullable<SessionItem['question']>['type'], string> 
 };
 
 /** 预测揭晓：先预测，再揭晓答案和讲解；预测不计分 */
-function Predict({ predict, explanation, onDone }: { predict: NonNullable<SessionItem['predict']>; explanation: string; onDone: () => void }) {
-  const [choice, setChoice] = useState<number | null>(null);
+function Predict({ predict, explanation, choice, revealed, onChoose }: {
+  predict: NonNullable<SessionItem['predict']>;
+  explanation: string;
+  choice: number | null;
+  revealed: boolean;
+  onChoose: (choice: number) => void;
+}) {
   return (
     <div className="reading">
       <p className="muted small" style={{ margin: '0 0 8px' }}>
@@ -407,13 +456,10 @@ function Predict({ predict, explanation, onDone }: { predict: NonNullable<Sessio
           <button
             key={i}
             type="button"
-            className={`option ${choice === null ? '' : i === predict.answerIndex ? 'correct' : i === choice ? 'wrong' : ''}`}
+            className={`option ${!revealed ? '' : i === predict.answerIndex ? 'correct' : i === choice ? 'wrong' : ''}`}
             aria-pressed={choice === i}
-            disabled={choice !== null}
-            onClick={() => {
-              setChoice(i);
-              onDone();
-            }}
+            disabled={revealed}
+            onClick={() => onChoose(i)}
           >
             <span className="letter">{OPTION_LETTERS[i]}</span>
             <span className="option-text">
@@ -422,7 +468,7 @@ function Predict({ predict, explanation, onDone }: { predict: NonNullable<Sessio
           </button>
         ))}
       </div>
-      {choice !== null && (
+      {revealed && (
         <>
           <p>
             <strong>{choice === predict.answerIndex ? '预测对了。' : `答案是 ${OPTION_LETTERS[predict.answerIndex]}。`}</strong> {predict.reveal}
@@ -435,8 +481,8 @@ function Predict({ predict, explanation, onDone }: { predict: NonNullable<Sessio
 }
 
 /** 分步揭示：一步一步点开，看完最后一步才出题 */
-function Steps({ steps, onDone }: { steps: string[]; onDone: () => void }) {
-  const [shown, setShown] = useState(1);
+function Steps({ steps, initiallyComplete, onDone }: { steps: string[]; initiallyComplete: boolean; onDone: () => void }) {
+  const [shown, setShown] = useState(initiallyComplete ? steps.length : 1);
   const all = shown >= steps.length;
   useEffect(() => {
     if (all) onDone();

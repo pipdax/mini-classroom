@@ -822,6 +822,7 @@ export function createLearning({ db, model, settings: currentSettings, illustrat
           attempt: attempt
             ? {
                 attemptId: attempt.id,
+                answer: attempt.answer as Answer,
                 correct: attempt.correct,
                 errorType: attempt.errorType,
                 feedback: attempt.feedback,

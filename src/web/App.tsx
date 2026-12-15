@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createAnswerDrafts } from './answer-drafts';
 import { type Session, type Topic, api } from './api';
 import { Icon, type IconName, Mark } from './components/Icon';
 import { OnboardingTour } from './components/OnboardingTour';
@@ -65,6 +66,7 @@ export function App() {
   const tourPageReady = Boolean(tourStep && routeHash(route) === routeHash(tourClosing ? { name: 'home' } : tourStep.route));
   // 开始的一节放在内存里；刷新学习页时由服务端恢复未完成的一节
   const [session, setSession] = useState<{ session: Session; notice?: string } | null>(null);
+  const [answerDrafts] = useState(createAnswerDrafts);
   const topics = useResource(() => api.listTopics().then((r) => r.topics), [route.name]);
   const [topicRevision, setTopicRevision] = useState(0);
   useReminders();
@@ -85,6 +87,7 @@ export function App() {
 
   function onBackupRestored() {
     setSession(null);
+    answerDrafts.clear();
     setTopicRevision(revision => revision + 1);
     void topics.reload();
     void onboarding.reload();
@@ -190,7 +193,7 @@ export function App() {
           {route.name === 'today' && <TodayScreen topics={topics.data} onTopicsChanged={topics.reload} onStart={startSession} />}
           {route.name === 'history' && <HistoryScreen key={route.topicId ?? 'all'} topicId={route.topicId} month={route.month} topics={topics.data} topicsError={topics.error} onTopicsChanged={topics.reload} />}
           {route.name === 'review' && <DayReviewPage key={`${route.day}:${route.topicId ?? ''}`} day={route.day} topicId={route.topicId} />}
-          {route.name === 'learn' && <LearnScreen initial={session} onDone={() => setSession(null)} />}
+          {route.name === 'learn' && <LearnScreen initial={session} answerDrafts={answerDrafts} onDone={() => setSession(null)} />}
           {route.name === 'map' && <MapScreen pointId={route.pointId} />}
           {route.name === 'topic' && <TopicScreen key={route.topicId} topicId={route.topicId} onTopicsChanged={topics.reload} />}
           {route.name === 'topic-draft' && <TopicPlanningScreen key={route.draftId} draftId={route.draftId} onTopicsChanged={topics.reload} />}

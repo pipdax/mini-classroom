@@ -1,4 +1,4 @@
-import type { SessionItem } from '../api';
+import type { Answer, SessionItem } from '../api';
 import { OPTION_LETTERS } from '../labels';
 import { RichMarkdown } from '../RichMarkdown';
 
@@ -133,8 +133,12 @@ export function AnswerArea(props: { question: HiddenQuestion; draft: Draft; onCh
   );
 }
 
-/** 题目的初始作答：修正题预先填入有问题的版本 */
-export function initialDraft(question: HiddenQuestion | null): Draft {
+/** 恢复已提交的原答案。尚未作答的修正题预先填入有问题的版本。 */
+export function initialDraft(question: HiddenQuestion | null, answer?: Answer): Draft {
+  if (answer) {
+    if ('choice' in answer) return { choice: answer.choice, text: '' };
+    return { choice: null, text: answer.text };
+  }
   return { choice: null, text: question?.type === 'fix' ? question.flawed : '' };
 }
 

@@ -94,7 +94,26 @@ describe('学习流程的边界情况', () => {
     const again = (await call('POST', '/api/sessions/next')).body.session;
     expect(again.id).toBe(session.id);
     expect(again.items[0].attempt).toMatchObject({ correct: false, errorType: 'misconception' });
+    expect(again.items[0].attempt.answer).toEqual({ choice: 0 });
     expect(again.items[1].attempt).toBeNull();
+  });
+
+  it('批改失败后仍可重试，继续课程时能看见最终提交的完整原文', async () => {
+    const { call, startTopic } = createHarness({ networkFailures: { grade: 1 } });
+    await startTopic();
+    const session = (await call('POST', '/api/sessions/next')).body.session;
+    const item = session.items.find((entry: any) => entry.question.type === 'short_answer');
+    const body = { sessionId: session.id, itemId: item.id, answer: { text: '第一版' } };
+    expect((await call('POST', '/api/attempts', body)).status).toBeGreaterThanOrEqual(500);
+    const resumeItem = async () => {
+      const resumed = (await call('POST', '/api/sessions/next')).body.session;
+      return resumed.items.find((entry: any) => entry.id === item.id);
+    };
+    expect((await resumeItem()).attempt).toBeNull();
+
+    const answer = { text: `${CORRECT_MARK} 先判断类型，\n  再进行运算。` };
+    expect((await call('POST', '/api/attempts', { ...body, answer })).status).toBe(201);
+    expect((await resumeItem()).attempt).toMatchObject({ answer, needsRating: true });
   });
 
   it('同一项不能重复作答', async () => {

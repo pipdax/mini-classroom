@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createAnswerDrafts } from './answer-drafts';
+import { createWindowDrafts, WindowDrafts } from './window-drafts';
 import { type Session, type Topic, api } from './api';
 import { Icon, type IconName, Mark } from './components/Icon';
 import { OnboardingTour } from './components/OnboardingTour';
@@ -67,6 +68,7 @@ export function App() {
   // 开始的一节放在内存里；刷新学习页时由服务端恢复未完成的一节
   const [session, setSession] = useState<{ session: Session; notice?: string } | null>(null);
   const [answerDrafts] = useState(createAnswerDrafts);
+  const [windowDrafts] = useState(createWindowDrafts);
   const topics = useResource(() => api.listTopics().then((r) => r.topics), [route.name]);
   const [topicRevision, setTopicRevision] = useState(0);
   useReminders();
@@ -88,6 +90,7 @@ export function App() {
   function onBackupRestored() {
     setSession(null);
     answerDrafts.clear();
+    windowDrafts.clear();
     setTopicRevision(revision => revision + 1);
     void topics.reload();
     void onboarding.reload();
@@ -207,7 +210,7 @@ export function App() {
 
   return (
     <>
-      {page}
+      <WindowDrafts.Provider value={windowDrafts}>{page}</WindowDrafts.Provider>
       {tourStep && tourIndex !== null && <OnboardingTour index={tourIndex} ready={tourPageReady} closing={tourClosing} onChange={showTourStep} onClose={closeTour} onDismiss={dismissTour} />}
     </>
   );

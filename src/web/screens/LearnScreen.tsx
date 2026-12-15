@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AnswerResult as Result, LessonDrafts, createAnswerDrafts } from '../answer-drafts';
-import { type FinishResult, type Session, type SessionItem, api } from '../api';
+import { type AppealResult, type FinishResult, type Session, type SessionItem, api } from '../api';
 import { AskPanel, type AskPanelHandle } from '../components/AskPanel';
 import { DomainReview } from '../components/DomainReview';
 import { GenerationStatus } from '../components/GenerationStatus';
@@ -10,6 +10,7 @@ import { AnswerArea, type Draft, QuestionStem, canSubmit, initialDraft } from '.
 import { ERROR_LABEL, OPTION_LETTERS, PURPOSE_LABEL } from '../labels';
 import { RichMarkdown } from '../RichMarkdown';
 import { navigate, routeHash } from '../router';
+import { useDraftRequest, useWindowDraft } from '../window-drafts';
 
 /**
  * 学习中的一节：一次只展示一项，答完再进入下一项。
@@ -66,7 +67,15 @@ export function SessionFlow(props: {
     Object.fromEntries(session.items.filter((i) => i.attempt).map((i) => [i.id, i.attempt!])),
   );
   const firstOpen = session.items.findIndex((i) => !i.excluded && (!i.attempt || i.attempt.needsRating));
-  const [index, setIndex] = useState(firstOpen === -1 ? session.items.length - 1 : firstOpen);
+  // 已判错的题目仍可申诉或提问。只有主动进入下一项才离开当前题。
+  const [position, rememberPosition, clearPosition] = useWindowDraft<{ sessionId: string; itemId: string } | null>('lesson:position', null);
+  const [index, setIndex] = useState(() => {
+    if (position?.sessionId === session.id) {
+      const previous = session.items.findIndex(it => it.id === position.itemId && !it.excluded);
+      if (previous !== -1) return previous;
+    }
+    return firstOpen === -1 ? session.items.length - 1 : firstOpen;
+  });
   const [finishing, setFinishing] = useState(false);
   const [changing, setChanging] = useState(false);
   const [answering, setAnswering] = useState(false);
@@ -74,6 +83,9 @@ export function SessionFlow(props: {
   const [error, setError] = useState('');
   const askRef = useRef<AskPanelHandle>(null);
   const item = session.items[index]!;
+  useEffect(() => {
+    if (item) rememberPosition({ sessionId: session.id, itemId: item.id });
+  }, [session.id, item?.id]);
   const nextIndex = session.items.findIndex((it, i) => i > index && !it.excluded && (!results[it.id] || results[it.id]!.needsRating));
   const isLast = nextIndex === -1;
   const busy = finishing || changing || answering || regenerating;
@@ -120,6 +132,7 @@ export function SessionFlow(props: {
     try {
       const result = await api.finish(session.id);
       drafts.clear();
+      clearPosition();
       onFinished(result, session, results);
     } catch (e) {
       setError((e as Error).message);
@@ -521,10 +534,28 @@ function ResultView(props: {
   onWorkingChange: (working: boolean) => void;
 }) {
   const { item, result, unknown, onResult, onNext, isLast, busy, onWorkingChange } = props;
-  const [appealing, setAppealing] = useState(false);
-  const [reason, setReason] = useState('');
-  const [sending, setSending] = useState(false);
+  const [reason, setReason, cancelAppeal] = useWindowDraft<string | null>(`appeal:${result.attemptId}`, null);
+  const appealing = reason !== null && !result.appeal && !result.correct && !result.voided;
   const [error, setError] = useState('');
+  const request = useDraftRequest<AppealResult>(`appeal:${result.attemptId}`, r => {
+    if (!result.appeal && reason !== null) {
+      onResult({
+        ...result,
+        correct: r.outcome === 'accepted',
+        needsRating: r.needsRating,
+        voided: r.outcome === 'void',
+        appeal: { reason, outcome: r.outcome, feedback: r.feedback, at: new Date().toISOString() },
+      });
+    }
+    cancelAppeal();
+  }, e => { if (!result.appeal) setError(e.message); });
+  const sending = request.busy;
+
+  useEffect(() => {
+    if (!sending) return;
+    onWorkingChange(true);
+    return () => onWorkingChange(false);
+  }, [sending, onWorkingChange]);
 
   async function rate(selfRating: 'hard' | 'good' | 'easy') {
     if (busy) return;
@@ -541,26 +572,10 @@ function ResultView(props: {
     }
   }
 
-  async function appeal() {
-    setSending(true);
-    onWorkingChange(true);
+  function appeal() {
+    if (!reason?.trim() || busy || sending) return;
     setError('');
-    try {
-      const r = await api.appeal(result.attemptId, reason);
-      onResult({
-        ...result,
-        correct: r.outcome === 'accepted' ? true : result.correct,
-        needsRating: r.needsRating,
-        voided: r.outcome === 'void',
-        appeal: { reason, outcome: r.outcome, feedback: r.feedback, at: new Date().toISOString() },
-      });
-      setAppealing(false);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setSending(false);
-      onWorkingChange(false);
-    }
+    request.start(api.appeal(result.attemptId, reason));
   }
 
   const verdict = result.voided
@@ -647,13 +662,13 @@ function ResultView(props: {
         <div className="stack" style={{ marginTop: 14 }}>
           <label className="field">
             <span className="label">为什么你的答案也对，或者题目哪里有问题？</span>
-            <textarea className="textarea" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} autoFocus />
+            <textarea className="textarea" rows={3} value={reason} disabled={sending} onChange={(e) => setReason(e.target.value)} maxLength={1000} autoFocus />
           </label>
           <div className="actions-row" style={{ marginTop: 0 }}>
             <button type="button" className="btn primary" onClick={appeal} disabled={!reason.trim() || sending}>
               {sending ? 'AI 重新判定中…' : '提交申诉'}
             </button>
-            <button type="button" className="btn ghost" onClick={() => setAppealing(false)} disabled={sending}>
+            <button type="button" className="btn ghost" onClick={cancelAppeal} disabled={sending}>
               取消
             </button>
           </div>
@@ -663,7 +678,7 @@ function ResultView(props: {
       {error && <p className="error-text" role="alert">{error}</p>}
 
       {!unknown && !result.correct && !result.voided && !result.appeal && !appealing && (
-        <button type="button" className="secondary-link" onClick={() => setAppealing(true)} disabled={busy}>
+        <button type="button" className="secondary-link" onClick={() => setReason('')} disabled={busy}>
           觉得判错了？申诉
         </button>
       )}

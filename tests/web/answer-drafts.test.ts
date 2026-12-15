@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { type AnswerResult, type LessonDrafts, createAnswerDrafts } from '../../src/web/answer-drafts';
 import type { Session, SessionItem } from '../../src/web/api';
 import { SessionFlow } from '../../src/web/screens/LearnScreen';
+import { createWindowDrafts, WindowDrafts } from '../../src/web/window-drafts';
 
 const question: SessionItem = {
   id: 'q1', kind: 'lesson', purpose: 'new', form: 'explain_steps', formLabel: '分步讲解',
@@ -83,5 +84,32 @@ describe('切换页面后继续答题', () => {
     expect(html).not.toContain('旧草稿');
     expect(html).toContain('回答起来感觉');
     expect(html).not.toContain('>提交</button>');
+  });
+
+  it('申诉失败后回到原题，申诉完成后仅显示正式结果，不跳到下一道题也不重复提交', () => {
+    const store = createWindowDrafts();
+    const result: AnswerResult = {
+      attemptId: 'attempt-1', correct: false, errorType: 'misconception', feedback: '请核对', needsRating: false,
+      answer: { text: '我的答案' }, reveal: null, appeal: null, voided: false,
+    };
+    const render = (attempt: AnswerResult) => {
+      const session: Session = {
+        id: 'lesson-1', startedAt: '2026-12-15T00:00:00Z', budgetSeconds: 600, reviewIntensity: 'high', guidance: null,
+        items: [{ ...question, attempt }, { ...question, id: 'q2', title: '另一题', steps: null }],
+      };
+      return renderToStaticMarkup(createElement(WindowDrafts.Provider, { value: store },
+        createElement(SessionFlow, { session, drafts: new Map(), onFinished: () => {} })));
+    };
+    store.set('lesson:position', { sessionId: 'lesson-1', itemId: question.id });
+    store.set('appeal:attempt-1', '补充解释\n第二行');
+    expect(render(result)).toContain('补充解释\n第二行');
+    expect(render(result)).toContain('提交申诉');
+    const finished = render({ ...result, appeal: { outcome: 'rejected', reason: '最终说明', feedback: '维持原判', at: '2026-12-15T00:03:00Z' } });
+    expect(finished).toContain('维持原判');
+    expect(finished).not.toContain('提交申诉');
+    expect(finished).not.toContain('补充解释');
+    store.clear();
+    expect(render(result)).not.toContain('补充解释');
+    expect(render(result)).toContain('>另一题</h1>');
   });
 });

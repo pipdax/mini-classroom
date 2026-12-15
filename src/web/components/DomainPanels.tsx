@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { SelectField } from './SelectField';
 import { type CognitiveMap, type MapDomain, type MapPoint, api } from '../api';
 import { MAX_DOMAIN_DEPTH, domainPathNames } from '../../domain/classification';
@@ -6,6 +6,7 @@ import { hasLearned } from '../../domain/memory';
 import { UNASSIGNED_ID } from '../../domain/spatial';
 import { type Route, routeHash } from '../router';
 import { Icon } from './Icon';
+import { useDraftRequest, useWindowDraft } from '../window-drafts';
 
 /** 从顶层到这个领域的名字；未归类时为空 */
 export function domainPath(domains: MapDomain[], id: string | null): string[] {
@@ -37,11 +38,16 @@ function domainOptions(domains: MapDomain[]) {
  */
 export function DomainPanel({ map, domainId, closeTo, onChanged }: { map: CognitiveMap; domainId: string; closeTo: Route; onChanged: () => void }) {
   const domain = map.domains.find((d) => d.id === domainId);
-  const [name, setName] = useState(domain?.name ?? '');
+  const [name, setName, clearName] = useWindowDraft(`domain-name:${domainId}`, domain?.name ?? '');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  useEffect(() => setName(domain?.name ?? ''), [domain?.name]);
+  const [working, setBusy] = useState(false);
+  const renameRequest = useDraftRequest<string>(`domain-name:${domainId}`, done => {
+    clearName();
+    setMessage(done);
+    onChanged();
+  }, e => setError(e.message));
+  const busy = working || renameRequest.busy;
 
   if (!domain) {
     return (
@@ -92,11 +98,11 @@ export function DomainPanel({ map, domainId, closeTo, onChanged }: { map: Cognit
     }
   }
 
-  function rename(event: FormEvent) {
-    event.preventDefault();
-    const next = name.trim();
-    if (!next || next === domain!.name) return;
-    void act(() => api.renameDomain(domain!.id, next), '已改名。');
+  function rename(next: string, done: string) {
+    if (busy || !next || next === domain!.name) return;
+    setError('');
+    setMessage('');
+    renameRequest.start(api.renameDomain(domainId, next).then(() => done));
   }
 
   async function remove() {
@@ -104,6 +110,7 @@ export function DomainPanel({ map, domainId, closeTo, onChanged }: { map: Cognit
     setBusy(true);
     try {
       await api.deleteDomain(domain!.id);
+      clearName();
       window.location.hash = routeHash(closeTo);
       onChanged();
     } catch (e) {
@@ -135,7 +142,7 @@ export function DomainPanel({ map, domainId, closeTo, onChanged }: { map: Cognit
                 type="button"
                 aria-pressed={candidate === domain.name}
                 disabled={busy || candidate === domain.name}
-                onClick={() => act(() => api.renameDomain(domain.id, candidate), `已改用“${candidate}”。`)}
+                onClick={() => rename(candidate, `已改用“${candidate}”。`)}
               >
                 {candidate}
               </button>
@@ -144,10 +151,10 @@ export function DomainPanel({ map, domainId, closeTo, onChanged }: { map: Cognit
         </div>
       )}
 
-      <form className="domain-block domain-rename" onSubmit={rename}>
+      <form className="domain-block domain-rename" onSubmit={event => { event.preventDefault(); rename(name.trim(), '已改名。'); }}>
         <h3 className="small muted">改名</h3>
         <div className="domain-inline">
-          <input className="input" value={name} maxLength={30} onChange={(e) => setName(e.target.value)} aria-label="领域名称" />
+          <input className="input" value={name} maxLength={30} disabled={busy} onChange={(e) => setName(e.target.value)} aria-label="领域名称" />
           <button type="submit" className="btn small" disabled={busy || !name.trim() || name.trim() === domain.name}>保存</button>
         </div>
       </form>
@@ -300,37 +307,43 @@ export interface DomainItem {
   domainLocked: boolean;
 }
 
+type DomainDraft =
+  | { mode: 'pick'; target: string }
+  | { mode: 'create'; name: string; parentId: string };
+
 /**
  * 知识点或已有知识的领域归属：同意 AI 的归类、换到已有领域、新建领域放进去，操作后锁定；给了 onDiscuss 时还可以和 AI 商量。
  * heading 默认是“领域”，一节结束时的确认清单里换成知识点名称。
  */
 export function PointDomain(props: { map: CognitiveMap; item: DomainItem; onChanged: () => void; heading?: ReactNode; onDiscuss?: () => void }) {
   const { map, item: point, onChanged, heading = '领域', onDiscuss } = props;
-  const [mode, setMode] = useState<'view' | 'pick' | 'create'>('view');
+  const key = `domain-assignment:${point.kind}:${point.id}`;
+  const [draft, edit, discard] = useWindowDraft<DomainDraft | null>(key, null);
   const options = domainOptions(map.domains);
-  const [target, setTarget] = useState(point.domainId ?? options[0]?.id ?? '');
-  const [name, setName] = useState('');
-  const [parentId, setParentId] = useState(point.domainId ?? '');
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const path = domainPath(map.domains, point.domainId);
+  const request = useDraftRequest<void>(key, () => {
+    discard();
+    onChanged();
+  }, e => {
+    setError(e.message);
+    if (draft?.mode === 'pick') onChanged();
+  });
+  const busy = request.busy;
 
   async function assign(domainId: string) {
     await api.assignDomains([{ kind: point.kind, id: point.id, domainId }]);
   }
 
-  async function run(action: () => Promise<void>) {
-    setBusy(true);
+  function run(action: () => Promise<void>) {
+    if (busy) return;
     setError('');
-    try {
-      await action();
-      await onChanged();
-      setMode('view');
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
+    request.start(action());
+  }
+
+  function cancel() {
+    discard();
+    setError('');
   }
 
   return (
@@ -340,41 +353,43 @@ export function PointDomain(props: { map: CognitiveMap; item: DomainItem; onChan
         {path.length > 0 ? path.join(' / ') : '未归类'}
         {path.length > 0 && <span className={`pill ${point.domainLocked ? 'accent' : ''}`} style={{ marginLeft: 8 }}>{point.domainLocked ? '已确认' : 'AI 归类'}</span>}
       </p>
-      {mode === 'view' && (
+      {!draft && (
         <div className="actions-row">
           {point.domainId && !point.domainLocked && (
             <button type="button" className="btn small" disabled={busy} onClick={() => run(() => assign(point.domainId!))}>同意</button>
           )}
-          {options.length > 0 && <button type="button" className="btn small ghost" disabled={busy} onClick={() => setMode('pick')}>换一个</button>}
-          <button type="button" className="btn small ghost" disabled={busy} onClick={() => setMode('create')}>新建领域</button>
+          {options.length > 0 && <button type="button" className="btn small ghost" disabled={busy} onClick={() => edit({ mode: 'pick', target: point.domainId ?? options[0]!.id })}>换一个</button>}
+          <button type="button" className="btn small ghost" disabled={busy} onClick={() => edit({ mode: 'create', name: '', parentId: point.domainId ?? '' })}>新建领域</button>
           {onDiscuss && <button type="button" className="btn small ghost" disabled={busy} onClick={onDiscuss}>和 AI 商量</button>}
         </div>
       )}
-      {mode === 'pick' && (
-        <form className="domain-inline" onSubmit={(e) => { e.preventDefault(); void run(() => assign(target)); }}>
-          <SelectField label="换到哪个领域" value={target} onChange={setTarget} disabled={busy}
+      {draft?.mode === 'pick' && (
+        <form className="domain-inline" onSubmit={(e) => { e.preventDefault(); run(() => assign(draft.target)); }}>
+          <SelectField label="换到哪个领域" value={draft.target} onChange={target => edit({ ...draft, target })} disabled={busy}
             options={options.map((option) => ({ value: option.id, label: option.label }))} />
-          <button type="submit" className="btn small" disabled={busy || !target}>确定</button>
-          <button type="button" className="btn small ghost" onClick={() => setMode('view')}>取消</button>
+          <button type="submit" className="btn small" disabled={busy || !draft.target}>确定</button>
+          <button type="button" className="btn small ghost" onClick={cancel} disabled={busy}>取消</button>
         </form>
       )}
-      {mode === 'create' && (
+      {draft?.mode === 'create' && (
         <form
           className="domain-create"
           onSubmit={(e) => {
             e.preventDefault();
-            void run(async () => {
-              const created = await api.createDomain(name.trim(), parentId || null);
+            run(async () => {
+              const created = await api.createDomain(draft.name.trim(), draft.parentId || null);
+              // 领域已创建，归入失败时只需重新确认归属，避免再建同名领域。
+              edit({ mode: 'pick', target: created.id });
               await assign(created.id);
             });
           }}
         >
-          <input className="input" value={name} maxLength={30} onChange={(e) => setName(e.target.value)} placeholder="新领域的名字" aria-label="新领域的名字" />
-          <SelectField label="放在哪个领域下面" value={parentId} onChange={setParentId} disabled={busy}
+          <input className="input" value={draft.name} maxLength={30} disabled={busy} onChange={e => edit({ ...draft, name: e.target.value })} placeholder="新领域的名字" aria-label="新领域的名字" />
+          <SelectField label="放在哪个领域下面" value={draft.parentId} onChange={parentId => edit({ ...draft, parentId })} disabled={busy}
             options={[{ value: '', label: '作为顶层领域' }, ...options.filter((option) => option.depth < MAX_DOMAIN_DEPTH).map((option) => ({ value: option.id, label: `放在 ${option.label} 下` }))]} />
           <div className="actions-row" style={{ marginTop: 0 }}>
-            <button type="submit" className="btn small" disabled={busy || !name.trim()}>新建并归入</button>
-            <button type="button" className="btn small ghost" onClick={() => setMode('view')}>取消</button>
+            <button type="submit" className="btn small" disabled={busy || !draft.name.trim()}>新建并归入</button>
+            <button type="button" className="btn small ghost" onClick={cancel} disabled={busy}>取消</button>
           </div>
         </form>
       )}

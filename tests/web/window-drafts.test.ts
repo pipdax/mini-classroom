@@ -1,9 +1,13 @@
 import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import type { CognitiveMap } from '../../src/web/api';
 import { AskPanel } from '../../src/web/components/AskPanel';
+import { DomainPanel, PointDomain } from '../../src/web/components/DomainPanels';
 import { NewTopicForm } from '../../src/web/screens/HomeScreen';
+import { ExistingKnowledge } from '../../src/web/screens/MapScreen';
 import { createWindowDrafts, WindowDrafts } from '../../src/web/window-drafts';
+import { createHarness } from '../fixtures/harness';
 import { TOPIC_DOCUMENT } from '../fixtures/topic-document';
 import { TOPIC_IMAGE } from '../fixtures/topic-image';
 
@@ -38,6 +42,28 @@ describe('继续填写学习主题', () => {
     expect(html).toContain('已填写的主题');
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>正在进入…<\/button>/);
     expect(html).toMatch(/<input[^>]*type="file"[^>]*disabled=""/);
+  });
+});
+
+describe('继续编辑认知地图', () => {
+  it('已有知识、新建领域和改名分别恢复，另一个知识点不会打开同一份草稿', async () => {
+    const { call, startTopic } = createHarness();
+    await startTopic();
+    const map = (await call<CognitiveMap>('GET', '/api/map')).body;
+    const [point, other] = map.points;
+    const domain = map.domains[0]!;
+    const store = createWindowDrafts();
+    store.set('existing-knowledge', '用过表格');
+    store.set(`domain-name:${domain.id}`, '新的名称');
+    store.set(`domain-assignment:point:${point!.id}`, { mode: 'create', name: '待创建的子领域', parentId: domain.id });
+    const props = { map, onChanged: () => {} };
+    const form = (id: string) => createElement(PointDomain, {
+      ...props, item: { kind: 'point', id, domainId: null, domainLocked: false },
+    });
+    expect(render(store, createElement(ExistingKnowledge, props))).toContain('用过表格');
+    expect(render(store, createElement(DomainPanel, { ...props, domainId: domain.id, closeTo: { name: 'starmap' } }))).toContain('新的名称');
+    expect(render(store, form(point!.id))).toContain('待创建的子领域');
+    expect(render(store, form(other!.id))).not.toContain('待创建的子领域');
   });
 });
 

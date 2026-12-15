@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { type CognitiveMap, type MapPoint, type MapTopic, api } from '../api';
 import { AskPanel, type AskPanelHandle } from '../components/AskPanel';
-import { useWindowDraft } from '../window-drafts';
+import { useDraftRequest, useWindowDraft } from '../window-drafts';
 import { PointDomain, discussQuestion } from '../components/DomainPanels';
 import { Icon } from '../components/Icon';
 import { RecordView } from '../components/RecordView';
@@ -444,19 +444,18 @@ export function PointPanel({ pointId, map, onChanged, closeTo }: { pointId: stri
 
 /** 已有知识：学习之前就会的东西，新知识可以挂靠在上面 */
 export function ExistingKnowledge({ map, onChanged }: { map: CognitiveMap; onChanged: () => void }) {
-  const [text, setText] = useState('');
+  const [text, setText, clearText] = useWindowDraft('existing-knowledge', '');
   const [error, setError] = useState('');
+  const request = useDraftRequest<{ id: string }>('existing-knowledge', () => {
+    clearText();
+    onChanged();
+  }, e => setError(e.message));
 
-  async function add(event: React.FormEvent) {
+  function add(event: React.FormEvent) {
     event.preventDefault();
+    if (request.busy || !text.trim()) return;
     setError('');
-    try {
-      await api.addExistingKnowledge(text);
-      setText('');
-      onChanged();
-    } catch (e) {
-      setError((e as Error).message);
-    }
+    request.start(api.addExistingKnowledge(text));
   }
 
   async function remove(id: string) {
@@ -488,8 +487,8 @@ export function ExistingKnowledge({ map, onChanged }: { map: CognitiveMap; onCha
         ))}
       </div>
       <form className="actions-row" onSubmit={add}>
-        <input className="input" style={{ flex: '1 1 140px' }} value={text} maxLength={100} onChange={(e) => setText(e.target.value)} placeholder="例如：会用 Excel 做透视表" aria-label="新的已有知识" />
-        <button type="submit" className="btn" disabled={!text.trim()}>
+        <input className="input" style={{ flex: '1 1 140px' }} value={text} maxLength={100} disabled={request.busy} onChange={(e) => setText(e.target.value)} placeholder="例如：会用 Excel 做透视表" aria-label="新的已有知识" />
+        <button type="submit" className="btn" disabled={request.busy || !text.trim()}>
           添加
         </button>
       </form>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { type CognitiveMap, type MapPoint, type MapTopic, api } from '../api';
 import { AskPanel, type AskPanelHandle } from '../components/AskPanel';
+import { useWindowDraft } from '../window-drafts';
 import { PointDomain, discussQuestion } from '../components/DomainPanels';
 import { Icon } from '../components/Icon';
 import { RecordView } from '../components/RecordView';
@@ -284,7 +285,7 @@ export function PointPanel({ pointId, map, onChanged, closeTo }: { pointId: stri
   const lastLesson = detail.data ? detail.data.records.map((r) => r.kind).lastIndexOf('lesson') : -1;
   const askRef = useRef<AskPanelHandle>(null);
   // 和 AI 商量领域归属：下方的提问面板换成商量模式，采用或结束后换回来
-  const [discussing, setDiscussing] = useState(false);
+  const [discussing, setDiscussing, stopDiscussing] = useWindowDraft(`discussing:${pointId}`, false);
   useEffect(() => {
     if (discussing) askRef.current?.focus();
   }, [discussing]);
@@ -416,7 +417,7 @@ export function PointPanel({ pointId, map, onChanged, closeTo }: { pointId: stri
     </section>
     {discussing && point ? (
       <div className="domain-talk">
-        <button type="button" className="secondary-link" onClick={() => setDiscussing(false)}>
+        <button type="button" className="secondary-link" onClick={stopDiscussing}>
           结束商量，回到随时提问
         </button>
         <AskPanel
@@ -428,7 +429,7 @@ export function PointPanel({ pointId, map, onChanged, closeTo }: { pointId: stri
             pointId,
             question: discussQuestion(map.domains, point),
             onAdopted: () => {
-              setDiscussing(false);
+              stopDiscussing();
               void onChanged();
             },
           }}

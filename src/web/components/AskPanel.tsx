@@ -1,9 +1,17 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { type AskSuggestions, type AskThread, type DomainAdvice, api } from '../api';
+import { type Ask, type AskSuggestions, type AskThread, type DomainAdvice, api } from '../api';
+import { useResource } from '../hooks';
 import { formatTime } from '../labels';
 import { Icon } from './Icon';
 import { RichMarkdown } from '../RichMarkdown';
 import { routeHash } from '../router';
+import { useDraftRequest, useWindowDraft } from '../window-drafts';
+
+interface AskDrafts {
+  /** 未选择时默认打开最近会话，null 表示用户正在发起新会话。 */
+  selected?: string | null;
+  inputs: Record<string, { question: string; quote: string | null }>;
+}
 
 export interface AskPanelHandle {
   /** 把焦点移到提问框（"有疑问？问一下"按钮用） */
@@ -31,17 +39,38 @@ interface AskPanelProps {
  * 结合正在学的内容和选中的引用回答；可把会话里暴露的不了解的知识整理出来，逐个点选加入认知地图。
  */
 export const AskPanel = forwardRef<AskPanelHandle, AskPanelProps>(function AskPanel({ scope, itemId, contextTitle, domainTalk }, ref) {
-  const [threads, setThreads] = useState<AskThread[]>([]);
-  // null 表示新会话：第一次提问时才真正建出来
-  const [currentId, setCurrentId] = useState<string | null>(null);
-  const [question, setQuestion] = useState(domainTalk?.question ?? '');
-  const [quote, setQuote] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const scopeKey = scope.sessionId ? `lesson:${scope.sessionId}:${itemId}` : `${domainTalk ? 'domain' : 'point'}:${scope.pointId}`;
+  const history = useResource(() => api.askThreads(scope), [scopeKey]);
+  const threads = history.data?.threads ?? [];
+  const [drafts, save] = useWindowDraft<AskDrafts>(`ask:${scopeKey}`, { inputs: {} });
   const [error, setError] = useState('');
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const scopeKey = `${scope.sessionId ?? ''}|${scope.pointId ?? ''}`;
+  const latest = domainTalk ? null : (threads[0]?.id ?? null);
+  const currentId = drafts.selected === undefined ? latest : drafts.selected;
   const current = threads.find((t) => t.id === currentId) ?? null;
+  const input = drafts.inputs[currentId ?? 'new'] ?? { question: currentId ? '' : domainTalk?.question ?? '', quote: null };
+  const { question, quote } = input;
+
+  function edit(next: typeof input) {
+    save({ selected: currentId, inputs: { ...drafts.inputs, [currentId ?? 'new']: next } });
+  }
+
+  function selectThread(id: string | null) {
+    save({ ...drafts, selected: id });
+    setError('');
+  }
+
+  const request = useDraftRequest<Ask>(`ask:${scopeKey}`, row => {
+    const inputs = { ...drafts.inputs };
+    delete inputs[row.threadId];
+    save({ selected: row.threadId, inputs });
+    void history.reload();
+  }, e => {
+    setError(e.message);
+    if (!current) void history.reload();
+  });
+  const busy = request.busy;
 
   const focusInput = () => {
     inputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -50,67 +79,44 @@ export const AskPanel = forwardRef<AskPanelHandle, AskPanelProps>(function AskPa
   useImperativeHandle(ref, () => ({
     focus: focusInput,
     quote(text: string) {
-      setQuote(text);
+      if (busy) return;
+      edit({ ...input, quote: text });
       focusInput();
     },
   }));
-
-  // 换了提问的位置（另一节、另一个知识点）：读出那里的会话，默认接着最近的一个
-  useEffect(() => {
-    let cancelled = false;
-    api.askThreads(scope).then(
-      (r) => {
-        if (cancelled) return;
-        setThreads(r.threads);
-        // 商量归属从新会话开始，不和之前关于内容的提问混在一起
-        setCurrentId(domainTalk ? null : (r.threads[0]?.id ?? null));
-      },
-      () => undefined,
-    );
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scopeKey]);
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
   }, [current?.asks.length, busy, currentId]);
 
-  async function send() {
+  function send() {
     const text = question.trim();
     if (!text || busy) return;
-    setBusy(true);
     setError('');
-    try {
-      let thread = current;
-      if (!thread) {
-        thread = await api.createAskThread(scope);
-        setThreads((prev) => [thread!, ...prev]);
-        setCurrentId(thread.id);
-      }
-      const row = await api.ask({
-        threadId: thread.id,
-        question: text,
-        itemId: itemId ?? undefined,
-        pointId: scope.pointId,
-        quote: quote ?? undefined,
-        aboutDomain: domainTalk ? true : undefined,
-      });
-      setThreads((prev) => prev.map((t) => (t.id === thread!.id ? { ...t, asks: [...t.asks, row] } : t)));
-      setQuestion('');
-      setQuote(null);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
+    request.start(sendQuestion(text));
+  }
+
+  async function sendQuestion(text: string) {
+    let threadId = currentId;
+    if (!threadId) {
+      // 会话已建好，即使 AI 随后失败，重试仍使用同一个会话。
+      threadId = (await api.createAskThread(scope)).id;
+      const inputs = { ...drafts.inputs, [threadId]: input };
+      delete inputs.new;
+      save({ selected: threadId, inputs });
     }
+    return api.ask({
+      threadId,
+      question: text,
+      itemId: itemId ?? undefined,
+      pointId: scope.pointId,
+      quote: quote ?? undefined,
+      aboutDomain: domainTalk ? true : undefined,
+    });
   }
 
   function newThread() {
-    setCurrentId(null);
-    setQuestion('');
-    setError('');
+    selectThread(null);
     focusInput();
   }
 
@@ -123,7 +129,7 @@ export const AskPanel = forwardRef<AskPanelHandle, AskPanelProps>(function AskPa
           {current && <span className="meta">会话 {threads.length - threads.indexOf(current)}</span>}
         </h2>
         <div className="ask-tools">
-          <HistoryButton threads={threads} currentId={currentId} disabled={busy} onPick={setCurrentId} />
+          <HistoryButton threads={threads} currentId={currentId} disabled={busy} onPick={selectThread} />
           <button type="button" className="icon-btn" onClick={newThread} disabled={busy || currentId === null} title="新建会话" aria-label="新建会话">
             <Icon name="plus" />
           </button>
@@ -161,7 +167,7 @@ export const AskPanel = forwardRef<AskPanelHandle, AskPanelProps>(function AskPa
         <div className="quote-chip">
           <span className="muted small">引用</span>
           <span className="quote-text">{quote}</span>
-          <button type="button" className="btn small ghost" onClick={() => setQuote(null)} aria-label="去掉引用">
+          <button type="button" className="btn small ghost" onClick={() => edit({ ...input, quote: null })} aria-label="去掉引用">
             去掉
           </button>
         </div>
@@ -175,7 +181,7 @@ export const AskPanel = forwardRef<AskPanelHandle, AskPanelProps>(function AskPa
         disabled={busy}
         placeholder={quote ? '这段哪里不明白？' : domainTalk ? '比如：它和哪个领域更像一类？' : '比如：这里为什么要先收窄类型？'}
         aria-label="提问"
-        onChange={(e) => setQuestion(e.target.value)}
+        onChange={(e) => edit({ ...input, question: e.target.value })}
         onKeyDown={(e) => {
           // Enter 发送，Shift + Enter 换行；输入法选词时的 Enter 不发送
           if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -191,6 +197,7 @@ export const AskPanel = forwardRef<AskPanelHandle, AskPanelProps>(function AskPa
         <span className="muted small">Enter 发送 · Shift + Enter 换行</span>
       </div>
       {error && <p className="error-text small" style={{ marginTop: 6 }}>{error}</p>}
+      {history.error && <p className="error-text small">无法读取会话。<button type="button" className="card-link" onClick={history.reload}>重新加载</button></p>}
       {current && asks.length > 0 && !domainTalk && <AddToMap key={current.id} threadId={current.id} />}
       {/* 会话继续后建议可能变了：以问答条数为 key，重新请 AI 给出 */}
       {current && asks.length > 0 && domainTalk && (
@@ -322,25 +329,22 @@ function DomainAdviceBox({ threadId, pointId, onAdopted }: { threadId: string; p
 
 /** 把会话里暴露的不了解的知识整理成一张列表，逐个点选加入认知地图 */
 function AddToMap({ threadId }: { threadId: string }) {
-  const [state, setState] = useState<'idle' | 'loading' | 'ready'>('idle');
   const [data, setData] = useState<AskSuggestions | null>(null);
   const [added, setAdded] = useState<Set<number>>(new Set());
   const [saving, setSaving] = useState<Set<number>>(new Set());
-  const [hintOpen, setHintOpen] = useState(false);
-  const [hint, setHint] = useState('');
+  const [hint, setHint] = useWindowDraft(`ask-hint:${threadId}`, '');
+  const [hintOpen, setHintOpen] = useState(!!hint);
   const [error, setError] = useState('');
 
-  async function suggest() {
-    setState('loading');
+  const request = useDraftRequest<AskSuggestions>(`suggest:${threadId}`, result => {
+    setData(result);
+    setAdded(new Set());
+  }, e => setError(e.message));
+
+  function suggest() {
+    if (request.busy) return;
     setError('');
-    try {
-      setData(await api.suggestKnowledge(threadId, hint.trim() || undefined));
-      setAdded(new Set());
-      setState('ready');
-    } catch (e) {
-      setError((e as Error).message);
-      setState(data ? 'ready' : 'idle');
-    }
+    request.start(api.suggestKnowledge(threadId, hint.trim() || undefined));
   }
 
   async function add(indexes: number[]) {
@@ -364,8 +368,8 @@ function AddToMap({ threadId }: { threadId: string }) {
   const bar = (
     <>
       <div className="suggest-bar">
-        <button type="button" className="btn small" onClick={suggest} disabled={state === 'loading'}>
-          {state === 'loading' ? '整理中…' : data ? '重新整理' : '把不懂的整理出来，加入认知地图'}
+        <button type="button" className="btn small" onClick={suggest} disabled={request.busy}>
+          {request.busy ? '整理中…' : data ? '重新整理' : '把不懂的整理出来，加入认知地图'}
         </button>
         <button
           type="button"
@@ -374,7 +378,7 @@ function AddToMap({ threadId }: { threadId: string }) {
           aria-pressed={hintOpen}
           title="附加说明：引导整理的侧重"
           aria-label="附加说明，引导整理的侧重"
-          disabled={state === 'loading'}
+          disabled={request.busy}
         >
           <Icon name="attach" />
         </button>
@@ -385,7 +389,7 @@ function AddToMap({ threadId }: { threadId: string }) {
           value={hint}
           maxLength={100}
           autoFocus
-          disabled={state === 'loading'}
+          disabled={request.busy}
           placeholder="想侧重整理哪方面？例如：只要和错误处理相关的"
           aria-label="附加说明"
           onChange={(e) => setHint(e.target.value)}
@@ -403,8 +407,8 @@ function AddToMap({ threadId }: { threadId: string }) {
   return (
     <div className="add-to-map">
       {!data && bar}
-      {state === 'loading' && <p className="muted small" style={{ marginTop: 8 }}>正在从这个会话的提问里整理不了解的知识{hint.trim() ? `，侧重：${hint.trim()}` : ''}…</p>}
-      {data && state !== 'loading' && (
+      {request.busy && <p className="muted small" style={{ marginTop: 8 }}>正在从这个会话的提问里整理不了解的知识{hint.trim() ? `，侧重：${hint.trim()}` : ''}…</p>}
+      {data && !request.busy && (
         <>
           {data.suggestions.length === 0 ? (
             <p className="muted small">从这些提问里没有看出需要单独再学的知识。可以附加一句说明，换个侧重重新整理。</p>

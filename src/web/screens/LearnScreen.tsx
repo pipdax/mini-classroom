@@ -234,7 +234,7 @@ export function SessionFlow(props: {
             </button>
           </div>
         </section>
-        {!item.excluded && <AskPanel ref={askRef} scope={{ sessionId: session.id }} itemId={item.id} contextTitle={item.title} />}
+        {!item.excluded && <AskPanel key={item.id} ref={askRef} scope={{ sessionId: session.id }} itemId={item.id} contextTitle={item.title} />}
       </aside>
     </div>
   );

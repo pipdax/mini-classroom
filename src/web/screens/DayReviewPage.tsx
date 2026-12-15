@@ -8,6 +8,7 @@ import { SelectionToAsk } from '../components/SelectionToAsk';
 import { useResource } from '../hooks';
 import { STAGE_LABEL, formatDay } from '../labels';
 import { routeHash } from '../router';
+import { useWindowDraft } from '../window-drafts';
 
 const LEARNED = new Set(['inferred', 'recall', 'apply', 'retain']);
 
@@ -16,7 +17,8 @@ export function DayReviewPage({ day, topicId }: { day: string; topicId?: string 
   const review = useResource(() => api.dayReview(day, topicId), [day, topicId]);
   const [message, setMessage] = useState('');
   // 提问围绕哪个知识点：选中内容所在的那条记录的知识点，默认第一个
-  const [askPointId, setAskPointId] = useState<string | null>(null);
+  const [askPointId, setAskPointId] = useWindowDraft<string | null>(`review-point:${day}:${topicId ?? ''}`, null);
+  const [quote, setQuote] = useState('');
   const askRef = useRef<AskPanelHandle>(null);
   const [error, setError] = useState('');
 
@@ -34,6 +36,13 @@ export function DayReviewPage({ day, topicId }: { day: string; topicId?: string 
   const learned = points.filter((p) => LEARNED.has(p.stage));
   const allTopics = data?.topic === null;
   const activeAskPoint = points.find(point => point.id === askPointId) ?? points[0];
+
+  // 引用其他知识点时，等目标提问框挂载后再填入，避免写到上一个知识点。
+  useEffect(() => {
+    if (!quote || !askRef.current) return;
+    askRef.current.quote(quote);
+    setQuote('');
+  }, [quote, activeAskPoint?.id]);
 
   async function relearn() {
     if (!window.confirm('重新学习会把这些知识点退回"理解"阶段：下一节微课堂换一种讲法重讲，答对后复习安排从头开始。确定吗？')) return;
@@ -66,7 +75,7 @@ export function DayReviewPage({ day, topicId }: { day: string; topicId?: string 
             onQuote={(text, from) => {
               const id = from.closest<HTMLElement>('[data-point-id]')?.dataset.pointId;
               if (id) setAskPointId(id);
-              askRef.current?.quote(text);
+              setQuote(text);
             }}
           />
           <div className="span-8 history-sessions">
@@ -98,6 +107,7 @@ export function DayReviewPage({ day, topicId }: { day: string; topicId?: string 
             </HistoryNavigation>
             {activeAskPoint && (
               <AskPanel
+                key={activeAskPoint.id}
                 ref={askRef}
                 scope={{ pointId: activeAskPoint.id }}
                 contextTitle={activeAskPoint.title}

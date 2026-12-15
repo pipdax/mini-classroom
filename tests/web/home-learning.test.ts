@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { Preview } from '../../src/web/api';
 import { SessionContents } from '../../src/web/components/SessionPreview';
 import { HomeLearning } from '../../src/web/screens/HomeScreen';
+import { createWindowDrafts, WindowDrafts } from '../../src/web/window-drafts';
 
 const ready: Preview = {
   open: null, capped: false, sessionsToday: 0, dailySessionCap: 2, preparing: false,
@@ -103,6 +104,18 @@ describe('首页的今日学习入口', () => {
   it('刷新失败后不把上一次预览当作当前可开始的安排', () => {
     const html = render(ready, { error: '网络断开' });
     expect(html).toContain('重新加载');
+    expect(html).not.toContain('开始今天的学习');
+  });
+
+  it('今天正在按说明构建时，切回首页不能再启动另一节', () => {
+    const store = createWindowDrafts();
+    store.set('session-guidance', '多举例子');
+    store.set('session-action', 'build');
+    store.set('request:session-start', new Promise(() => {}));
+    const html = renderToStaticMarkup(createElement(WindowDrafts.Provider, { value: store }, createElement(HomeLearning, {
+      preview: ready, error: '', hasTopics: true, onRetry: () => {}, onStart: () => {},
+    })));
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>正在打开…/);
     expect(html).not.toContain('开始今天的学习');
   });
 });

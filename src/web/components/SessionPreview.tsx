@@ -1,30 +1,35 @@
 import { useState } from 'react';
-import { type Preview, type Session, api } from '../api';
+import { type NextSession, type Preview, type Session, api } from '../api';
+import { useDraftRequest, useWindowDraft } from '../window-drafts';
 import { PURPOSE_LABEL } from '../labels';
 import { GenerationStatus } from './GenerationStatus';
 
 /** 首页和今天使用同一开始入口，恢复学习时不重建未完成的一节。 */
 export function useSessionStart(onStart: (session: Session, notice?: string) => void) {
-  const [busy, setBusy] = useState<'start' | 'build' | null>(null);
+  const [kind, setKind] = useWindowDraft<'start' | 'build'>('session-action', 'start');
+  const [guidance, editGuidance, cancelGuidance] = useWindowDraft<string | null>('session-guidance', null);
   const [error, setError] = useState('');
-
-  async function run(kind: 'start' | 'build', guidance?: string) {
-    if (busy) return;
-    setBusy(kind);
-    setError('');
-    try {
-      const result = await api.nextSession({ guidance, fresh: kind === 'build' });
-      if (result.session) onStart(result.session, guidanceNotice(Boolean(guidance), result.resumed, result.guided));
-      else if (result.capped) setError('今天已达到每日节数上限，可以在设置里调整。');
-      else setError(result.preparing ? '内容还在后台准备，稍等一会儿再试。' : '现在没有可学的内容：所有主题都在等摸底、已暂停，或已全部学完。');
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(null);
+  const request = useDraftRequest<NextSession>('session-start', result => {
+    if (result.session) {
+      const sent = kind === 'build' && !!guidance?.trim();
+      if (kind === 'build' && !result.resumed) cancelGuidance();
+      onStart(result.session, guidanceNotice(sent, result.resumed, result.guided));
+    } else if (result.capped) {
+      setError('今天已达到每日节数上限，可以在设置里调整。');
+    } else {
+      setError(result.preparing ? '内容还在后台准备，稍等一会儿再试。' : '现在没有可学的内容：所有主题都在等摸底、已暂停，或已全部学完。');
     }
+  }, e => setError(e.message));
+
+  function run(action: 'start' | 'build') {
+    if (request.busy) return;
+    setKind(action);
+    setError('');
+    const text = action === 'build' ? guidance?.trim() : undefined;
+    request.start(api.nextSession({ guidance: text || undefined, fresh: action === 'build' }));
   }
 
-  return { busy, error, run };
+  return { busy: request.busy ? kind : null, error, run, guidance, editGuidance, cancelGuidance };
 }
 
 export function describeCounts(preview: Preview): string {

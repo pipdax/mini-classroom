@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback } from 'react';
 import { type Preview, type ReviewDay, type Session, type Today, type Topic, api } from '../api';
 import { Icon } from '../components/Icon';
 import { SelectField } from '../components/SelectField';
@@ -71,8 +71,7 @@ function ActionArea(props: {
   onStart: (session: Session, notice?: string) => void;
 }) {
   const { preview, hasTopics, topics, onStart } = props;
-  const [composing, setComposing] = useState(false);
-  const { busy, error, run } = useSessionStart(onStart);
+  const { busy, error, run, guidance, editGuidance, cancelGuidance } = useSessionStart(onStart);
 
   if (topics && !hasTopics) {
     return (
@@ -84,8 +83,8 @@ function ActionArea(props: {
   }
   if (!preview) return <div className="action-area"><span className="skeleton" style={{ display: 'inline-block', width: 160, height: 38 }} /></div>;
 
-  if (composing) {
-    return <Composer open={preview.open} busy={busy === 'build'} error={error} onBuild={(guidance) => run('build', guidance)} onCancel={() => setComposing(false)} />;
+  if (guidance !== null) {
+    return <Composer open={preview.open} busy={busy !== null} error={error} text={guidance} setText={editGuidance} onBuild={() => run('build')} onCancel={cancelGuidance} />;
   }
 
   const remaining = preview.open ? preview.open.items.filter((i) => !i.done).length : 0;
@@ -112,7 +111,7 @@ function ActionArea(props: {
               {busy === 'build' ? '正在构建…' : '现在构建一节'}
             </button>
           )}
-          <button type="button" className="btn large" onClick={() => setComposing(true)} disabled={busy !== null}>
+          <button type="button" className="btn large" onClick={() => editGuidance('')} disabled={busy !== null}>
             构建新一节…
           </button>
         </div>
@@ -131,9 +130,8 @@ function ActionArea(props: {
 }
 
 /** 构建新一节：写一句说明引导内容（可选），常用说明一键填入后还能改 */
-function Composer(props: { open: Preview['open']; busy: boolean; error: string; onBuild: (guidance?: string) => void; onCancel: () => void }) {
-  const { open, busy, error, onBuild, onCancel } = props;
-  const [text, setText] = useState('');
+function Composer(props: { open: Preview['open']; busy: boolean; error: string; text: string; setText: (text: string) => void; onBuild: () => void; onCancel: () => void }) {
+  const { open, busy, error, text, setText, onBuild, onCancel } = props;
   const guidance = text.trim();
   return (
     <section className="panel white action-area composer" aria-labelledby="composer-title">
@@ -167,7 +165,7 @@ function Composer(props: { open: Preview['open']; busy: boolean; error: string; 
       </div>
       {open && <p className="notice" style={{ marginTop: 12 }}>上一节还有 {open.items.filter((i) => !i.done).length} 项没做，构建后上一节提前结束，没做的之后重新安排。</p>}
       <div className="actions-row">
-        <button type="button" className="btn primary large" onClick={() => onBuild(guidance || undefined)} disabled={busy}>
+        <button type="button" className="btn primary large" onClick={onBuild} disabled={busy}>
           {busy ? (guidance ? '正在按说明生成…' : '正在构建…') : guidance ? '按说明构建' : '直接构建'}
         </button>
       </div>

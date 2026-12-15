@@ -7,21 +7,38 @@ import { TopicAttachmentPicker, TopicAttachmentPreview, TopicDocuments, useTopic
 import { useResource } from '../hooks';
 import { RichMarkdown } from '../RichMarkdown';
 import { navigate, routeHash } from '../router';
+import { useDraftRequest, useWindowDraft } from '../window-drafts';
 
 /** 专门的需求澄清页：已发送的对话保存在服务端，确认后才进入正式学习主题。 */
 export function TopicPlanningScreen({ draftId, onTopicsChanged }: { draftId: string; onTopicsChanged: () => void }) {
   const resource = useResource(() => api.topicDraft(draftId), [draftId]);
   const [draft, setDraft] = useState<TopicDraft | null>(null);
-  const [message, setMessage] = useState('');
-  const [action, setAction] = useState<'' | 'send' | 'reply' | 'confirm'>('');
+  const [message, setMessage, clearMessage] = useWindowDraft(`topic-message:${draftId}`, '');
+  const [operation, setAction] = useState<'' | 'reply' | 'confirm'>('');
   const [error, setError] = useState('');
-  const attachments = useTopicAttachments();
+  const attachments = useTopicAttachments(draftId);
   const locked = useRef(false);
   const attemptedRevision = useRef<number | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const end = useRef<HTMLDivElement>(null);
 
-  useEffect(() => { if (resource.data) setDraft(resource.data); }, [resource.data]);
+  // 返回页面时，重新读取的对话可能比刚收到的发送结果更新。
+  function showLatest(next: TopicDraft) {
+    setDraft(current => current && current.revision > next.revision ? current : next);
+  }
+
+  const submission = useDraftRequest<TopicDraft>(`topic-message:${draftId}`, saved => {
+    locked.current = false;
+    showLatest(saved);
+    clearMessage();
+    attachments.clear();
+    setError('');
+  }, e => {
+    locked.current = false;
+    setError(e.message);
+  });
+  const action = submission.busy ? 'send' : operation;
+  useEffect(() => { if (resource.data) showLatest(resource.data); }, [resource.data]);
   useEffect(() => {
     if (!draft?.topicId) return;
     onTopicsChanged();
@@ -64,35 +81,32 @@ export function TopicPlanningScreen({ draftId, onTopicsChanged }: { draftId: str
     end.current?.scrollIntoView({ block: 'end' });
   }, [draft?.messages.length, error, action]);
 
-  async function send(event: React.FormEvent) {
+  function send(event: React.FormEvent) {
     event.preventDefault();
-    if (!draft || locked.current || attachments.reading || (!message.trim() && !attachments.count) || draft.messages.at(-1)?.role !== 'assistant') return;
+    if (!draft || action || locked.current || attachments.reading || (!message.trim() && !attachments.count) || draft.messages.at(-1)?.role !== 'assistant') return;
     locked.current = true;
-    setAction('send');
     setError('');
+    submission.start(saveMessage(draft));
+  }
+
+  async function saveMessage(current: TopicDraft) {
     const text = message.trim();
     const images = attachments.images;
     const documents = attachments.documents;
     try {
-      setDraft(await api.addTopicMessage(draftId, { content: text, images, documents }, draft.revision));
-      setMessage('');
-      attachments.clear();
+      return await api.addTopicMessage(draftId, { content: text, images, documents }, current.revision);
     } catch (cause) {
       const latest = await recover(cause);
-      const sent = latest?.messages[draft.messages.length];
+      const sent = latest?.messages[current.messages.length];
       const sentImages = sent?.images ?? [];
       const imagesMatch = sentImages.length === images.length
         && images.every((image, index) => image.dataUrl === sentImages[index]?.dataUrl && image.name === sentImages[index]?.name);
       const sentDocuments = sent?.documents ?? [];
       const documentsMatch = sentDocuments.length === documents.length
         && documents.every((document, index) => document.dataUrl === sentDocuments[index]?.dataUrl && document.name === sentDocuments[index]?.name);
-      if (sent?.role === 'user' && sent.content === text && imagesMatch && documentsMatch) {
-        setMessage('');
-        attachments.clear();
-        setError('');
-      }
+      if (latest && sent?.role === 'user' && sent.content === text && imagesMatch && documentsMatch) return latest;
+      throw cause;
     }
-    finally { locked.current = false; setAction(''); }
   }
 
   async function confirm() {

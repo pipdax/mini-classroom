@@ -6,6 +6,7 @@ import {
 import { TOPIC_IMAGE_TYPES, type TopicImage } from '../../shared/topic-images';
 import { Icon } from './Icon';
 import { TopicImages, readTopicImages } from './TopicImages';
+import { useWindowDraft } from '../window-drafts';
 
 /** 一批文件全部读取成功后才加入待发送列表，失败时不丢失已有附件。 */
 export async function readTopicAttachments(files: File[], existingCount: number) {
@@ -40,10 +41,10 @@ export async function readTopicAttachments(files: File[], existingCount: number)
 }
 
 /** 文件选择与图片粘贴共用附件状态，读取期间阻止重复添加和发送。 */
-export function useTopicAttachments() {
-  const [images, setImages] = useState<TopicImage[]>([]);
-  const [documents, setDocuments] = useState<TopicDocumentInput[]>([]);
-  const [reading, setReading] = useState(false);
+export function useTopicAttachments(scope = 'new') {
+  const [images, setImages, clearImages] = useWindowDraft<TopicImage[]>(`topic-images:${scope}`, []);
+  const [documents, setDocuments, clearDocuments] = useWindowDraft<TopicDocumentInput[]>(`topic-documents:${scope}`, []);
+  const [reading, setReading, finishReading] = useWindowDraft(`topic-reading:${scope}`, false);
   const [error, setError] = useState('');
   const readingLock = useRef(false);
   const hintId = useId();
@@ -51,7 +52,7 @@ export function useTopicAttachments() {
 
   async function add(files: File[]) {
     if (!files.length) return;
-    if (readingLock.current) {
+    if (reading || readingLock.current) {
       setError('正在读取附件，请稍后再添加');
       return;
     }
@@ -66,7 +67,7 @@ export function useTopicAttachments() {
       setError((cause as Error).message);
     } finally {
       readingLock.current = false;
-      setReading(false);
+      finishReading();
     }
   }
 
@@ -89,8 +90,8 @@ export function useTopicAttachments() {
   }
 
   function clear() {
-    setImages([]);
-    setDocuments([]);
+    clearImages();
+    clearDocuments();
     setError('');
   }
 

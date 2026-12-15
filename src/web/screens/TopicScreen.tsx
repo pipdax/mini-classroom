@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { type PlacementState, api } from '../api';
 import { OPTION_LETTERS, PRIORITY_LABEL, REVIEW_INTENSITY_LABEL, formatDay } from '../labels';
 import { usePolling, useResource } from '../hooks';
+import { useWindowDraft } from '../window-drafts';
 import { openReview, routeHash } from '../router';
 import { RichMarkdown } from '../RichMarkdown';
 import { TopicSection } from './MapScreen';
@@ -162,7 +163,7 @@ export function TopicReviewSettings({ intensity, save }: { intensity: ReviewInte
 
 /** 摸底诊断：自述背景 → 后台备题 → 自适应作答（每题都有"不知道"）→ 结果 */
 function PlacementPanel({ topicId, state, onChanged }: { topicId: string; state: PlacementState; onChanged: () => void }) {
-  const [background, setBackground] = useState(state.background ?? '');
+  const [background, setBackground, clearBackground] = useWindowDraft(`placement:${topicId}`, state.background ?? '');
   const [action, setAction] = useState<'begin' | 'answer' | 'skip' | null>(null);
   const busy = action !== null;
   const [error, setError] = useState('');
@@ -176,6 +177,7 @@ function PlacementPanel({ topicId, state, onChanged }: { topicId: string; state:
     setError('');
     try {
       const next = await request();
+      if (kind === 'begin' || kind === 'skip') clearBackground();
       setView(next);
       if (next.status !== 'testing') onChanged();
     } catch (e) {
@@ -202,7 +204,7 @@ function PlacementPanel({ topicId, state, onChanged }: { topicId: string; state:
             <label className="field">
               <span className="label">用一两句话说说你的背景</span>
               <span className="hint">比如学过什么、做过什么相关的事。会据此找出你已经会的知识，摸底也从合适的地方开始。</span>
-              <textarea className="textarea" rows={3} maxLength={500} value={background} onChange={(e) => setBackground(e.target.value)} placeholder="例如：写过两年 JavaScript，用过一点 TypeScript" />
+              <textarea className="textarea" rows={3} maxLength={500} disabled={busy} value={background} onChange={(e) => setBackground(e.target.value)} placeholder="例如：写过两年 JavaScript，用过一点 TypeScript" />
             </label>
             <div className="actions-row" style={{ marginTop: 0 }}>
               <button type="button" className="btn primary" disabled={busy} onClick={() => run('begin', () => api.beginPlacement(topicId, background))}>

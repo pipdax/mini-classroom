@@ -6,6 +6,7 @@ import { SessionContents, describeCounts, useSessionStart } from '../components/
 import { usePolling, useResource } from '../hooks';
 import { GenerationStatus } from '../components/GenerationStatus';
 import { navigate, routeHash } from '../router';
+import { useDraftRequest, useWindowDraft } from '../window-drafts';
 
 /** 首页承载探索、继续学习和历史入口，具体安排交给「今天」。 */
 export function HomeScreen(props: { topics: Topic[] | null; topicsError: string; onTopicsChanged: () => void; onStart: (session: Session, notice?: string) => void; onOpenTutorial: () => void }) {
@@ -63,29 +64,28 @@ const TOPIC_EXAMPLES = ['Python 数据分析', '摄影构图', '逻辑与论证'
 
 /** 保存初步想法后立即进入澄清页，正式学习主题在用户最终确认后创建。 */
 export function NewTopicForm() {
-  const [title, setTitle] = useState('');
+  const [title, setTitle, clearTitle] = useWindowDraft('new-topic', '');
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
   const attachments = useTopicAttachments();
-  const disabled = busy || attachments.reading;
   const input = useRef<HTMLInputElement>(null);
   const submitting = useRef(false);
+  const request = useDraftRequest<string>('new-topic', draftId => {
+    clearTitle();
+    attachments.clear();
+    navigate({ name: 'topic-draft', draftId });
+  }, e => {
+    submitting.current = false;
+    setError(e.message);
+  });
+  const busy = request.busy;
+  const disabled = busy || attachments.reading;
 
-  async function create(event: React.FormEvent) {
+  function create(event: React.FormEvent) {
     event.preventDefault();
-    if (submitting.current || attachments.reading || (!title.trim() && !attachments.count)) return;
+    if (submitting.current || disabled || (!title.trim() && !attachments.count)) return;
     submitting.current = true;
-    setBusy(true);
     setError('');
-    try {
-      const { id } = await api.createTopicDraft({ content: title.trim(), images: attachments.images, documents: attachments.documents });
-      navigate({ name: 'topic-draft', draftId: id });
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      submitting.current = false;
-      setBusy(false);
-    }
+    request.start(api.createTopicDraft({ content: title.trim(), images: attachments.images, documents: attachments.documents }).then(draft => draft.id));
   }
 
   return (
